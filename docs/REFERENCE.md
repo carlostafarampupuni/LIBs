@@ -192,12 +192,15 @@ LIBs/
 │   │   ├── gcd.ipynb eis.ipynb cycle.ipynb rate.ipynb dqdv.ipynb drt.ipynb ...
 │   │   ├── run_all.ipynb     one click: every technique, every batch
 │   │   ├── story.ipynb       every technique's findings in one report
-│   │   ├── labbook.ipynb     lab book: masses to weigh, PDF reports
-│   │   └── lab_calculator.ipynb  N/P ratio and electrode calculator
+│   │   ├── figures.yaml      publication figures: panel layout, sizes, limits
+│   │   └── figures.ipynb     builds them into Figures/Publication/ (PDF, SVG, PNG, TIFF)
 │   ├── Figures/            figures are saved here automatically, one subfolder per technique
 │   ├── database/           project.db is created here the first time you import
 │   ├── exports/            optional Excel/CSV snapshots
-│   └── LabBook/            electronic lab notebook (see section 8)
+│   └── LabBook/            lab work, kept apart from the analysis notebooks (see section 8)
+│       ├── labbook.ipynb     lab book: masses to weigh, PDF reports
+│       ├── lab_calculator.ipynb + lab_batch_example.yaml  N/P ratio and electrode calculator
+│       └── doe.ipynb + doe.yaml   design of experiments (when a project uses it)
 ├── NewStudy/             ← your next study: a copy of Project with its own data
 └── pyproject.toml        ← install information
 ```
@@ -522,7 +525,7 @@ labbook report latest
 
 `labbook templates` lists the templates you can start from, and
 `labbook list` shows every entry. You can do the same things in
-`notebooks/labbook.ipynb`. The full guide is
+`LabBook/labbook.ipynb`. The full guide is
 `LabBook/HOW TO - Lab book.md`. PDF reports need Typst
 ([install step 5](#step-5-install-typst-only-for-lab-book-pdfs)).
 

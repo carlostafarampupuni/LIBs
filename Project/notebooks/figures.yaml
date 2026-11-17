@@ -1,0 +1,65 @@
+# =========================================================
+# PUBLICATION FIGURES — one block per figure (used by figures.ipynb)
+# =========================================================
+# Each panel is drawn from a PlotData CSV that a technique notebook already
+# exported (gcd.ipynb, xps.ipynb, eis.ipynb, ...): rerun that notebook, then
+# figures.ipynb (or keep `python -m battery_analysis.plotting.assemble .. --watch`
+# running) and the figure rebuilds. No export/re-import loop.
+#
+# Output: <Figures>/Publication/<name>.pdf .svg (vector, for the journal)
+#                                    .png .tiff (600 dpi, for Word / Keynote)
+#
+# WIDTH — the printed width, so fonts stay exactly font_size pt:
+#   width: single (85 mm) | onehalf (120 mm) | double (180 mm),  or width_mm: 174
+#   (Elsevier 190, ACS 178, RSC 171, Wiley ~174 for double column)
+# HEIGHT — height_mm, or leave it out: rows × (panel width × aspect)
+#
+# LAYOUT — rows of panel keys. Repeat a key to make a panel span cells,
+# "." leaves a cell empty. Panels are lettered a, b, c... in reading order
+# (letter: null on a panel to skip it, letter: x to force one).
+#   [[a, b, c]]                 three in a row  (the old "small" × 3)
+#   [[a, a, b]]                 a wide + a narrow (the old "large" + "small")
+#   [[a, b], [c, d]]            2 × 2
+#
+# PANEL TYPES
+#   plotdata (default)  any line/scatter PlotData CSV — GCD, CE, nucleation, EIS, rate, dQ/dV ...
+#       source:     path under exports/PlotData/ (or an absolute path)
+#       xlim/ylim, xtick_step/ytick_step, xlabel/ylabel (default: from the CSV)
+#       legend:     best | upper right | lower left | ... | false      (default: defaults.legend)
+#       legend_ncol, only: [sample names to keep], lw, marker_size
+#   xps                 a fitted XPS region (PlotData/XPS/<batch>/<sample>/<sample>_<region>_<batch>.csv)
+#       x_range: [high, low], xtick_step, row_label (sample name left of a row), title,
+#       legend: below (one per column, under the bottom row) | upper right | ... (default: none)
+#   image               a PNG/JPG/TIFF (Blender render, SEM, photo); source under Figures/
+#
+# figure_legend: true (or {ncol: 4, loc: outside upper center}) — one shared
+# legend across the top instead of one in every panel.
+
+defaults:
+  width: double
+  font_size: 7             # pt at printed size
+  legend_font_size: 6.5
+  legend: best             # in-plot legend on every data panel
+  letter_size: 9
+  letter_case: lower       # a, b, c  (upper: A, B, C)
+  formats: [pdf, svg, png, tiff]
+  dpi: 600
+
+figures:
+
+  # Example — edit the paths to your own batch, or delete.
+  Fig1:
+    width: double
+    layout:
+      - [profile, ce, nucleation]
+    panels:
+      profile:
+        source: GCD/Batch1/GCD_Capacity_all_Batch1.csv
+        xlim: [0, 4]
+        xtick_step: 1
+      ce:
+        source: GCD/Batch1/GCD_CE_all_Batch1.csv
+        xlabel: Cycle number
+      nucleation:
+        source: GCD/Batch1/GCD_nucleation_all_Batch1.csv
+        legend: lower right

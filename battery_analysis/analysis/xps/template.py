@@ -8,8 +8,7 @@ project, from one source (this package's templates/ folder).
 Result:
     <yaml dir>/xps.yaml                         peak models, figure style, batches
     <notebooks dir>/xps.ipynb                   fit / plot / export, per batch
-    <notebooks dir>/xps_validate.ipynb          one-time check against KherveFitting
-    <notebooks dir>/XPS_validation_checklist.md
+    <notebooks dir>/xps_validate.ipynb          one-time check against KherveFitting (checklist on top)
     Data/XPS/Batch1/                            drop the batch's files here
 <yaml dir> is wherever the project's config.yaml lives (what Project() uses).
 
@@ -127,12 +126,9 @@ def install(project_dir, validate: Optional[List[tuple]] = None, overwrite: Sequ
         do(val, ("updated" if val.exists() else "created") + f" (VALIDATE = {keep})",
            lambda: copy_template("xps_validate.ipynb", val, lambda t: t.replace("__VALIDATE__", repr(keep))))
 
-    chk = nb_dir / "XPS_validation_checklist.md"
-    if chk.exists() and "xps_fit" not in chk.read_text(encoding="utf-8") and chk.name not in overwrite:
-        actions[str(chk)] = "kept (current)"
-    else:
-        do(chk, "updated" if chk.exists() else "created",
-           lambda: copy_template("XPS_validation_checklist.md", chk))
+    chk = nb_dir / "XPS_validation_checklist.md"     # merged into the top of xps_validate.ipynb
+    if chk.exists():
+        do(chk, "removed (now at the top of xps_validate.ipynb)", chk.unlink)
 
     # --- Data/XPS/Batch1 ----------------------------------------------------
     # only when Batch1 actually reads from Data/XPS/Batch1 (not when it points at a file elsewhere)

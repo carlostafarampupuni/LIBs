@@ -33,7 +33,7 @@ Results/
 "Open entry" means the YAML file is the active editor tab. PyCharm passes
 its file name to the command.
 
-If you prefer cells, `notebooks/labbook.ipynb` does the same things.
+If you prefer cells, `labbook.ipynb` (in this LabBook folder) does the same things.
 
 **Entry ids** are the start date plus a letter: `2026-10-22a`, `2026-10-22b`
 for a second experiment that day. `new` picks the next free letter for you

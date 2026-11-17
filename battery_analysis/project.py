@@ -979,9 +979,27 @@ class Project:
         from battery_analysis.lab.lab_batch import run_batch
         path = Path(config_path)
         if not path.is_absolute():
-            path = self.yaml_dir / path
+            # the lab notebooks live in LabBook/; older projects kept the YAML in notebooks/
+            path = next((d / path for d in (Path.cwd(), self.project_dir / "LabBook", self.yaml_dir)
+                         if (d / path).exists()), self.yaml_dir / path)
         resolved_out = self.config.resolve(self.config.paths.exports_root) if out_dir is None else out_dir
         return run_batch(path, resolved_out)
+
+    # =====================================================
+    # Publication figures — multi-panel figures from PlotData
+    # =====================================================
+
+    def assemble_figures(self, names=None, show: bool = True, figures_yaml: Optional[str] = None) -> dict:
+        """
+        Build the publication figures described in notebooks/figures.yaml: each
+        panel is drawn from the PlotData CSV a technique notebook exported, into
+        a grid at the journal's printed width. Saved to <Figures>/Publication/
+        as PDF + SVG (vector) and 600 dpi PNG + TIFF (Word, Keynote).
+        names: one figure name or a list (default: all). show: draw them inline.
+        Live rebuild from a terminal: python -m battery_analysis.plotting.assemble <project> --watch
+        """
+        from battery_analysis.plotting.assemble import assemble
+        return assemble(self.project_dir, names, figures_yaml=figures_yaml, show=show)
 
     def describe_experiment(self, experiment_id: int) -> dict:
         """Every recorded detail (chemistry, electrolyte, replicate, date, raw files) for one physical cell."""

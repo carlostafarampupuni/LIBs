@@ -1,5 +1,7 @@
 # LIBs: battery analysis without coding
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24182613.svg)](https://doi.org/10.5281/zenodo.24182613)
+
 Put the raw files from your cycler or potentiostat in a folder, double-click **Run LIBs**, and get publication-ready figures, a table of numbers and written findings. You don't need to open Python or a notebook.
 
 LIBs handles one coin cell or hundreds. It ingested the 199-cell Empa dataset (about 100 million data points) in about 11 seconds on an Apple M2 laptop.
@@ -227,7 +229,9 @@ LIBs is free and open source under the MIT licence (see `LICENSE`). You may use,
 
 If LIBs helps your research, please cite it:
 
-> C. T. Mpupuni, *LIBs: battery analysis software*, version 1.0 (2026). https://github.com/carlostafarampupuni/LIBs
+> C. T. Mpupuni, *LIBs: battery analysis software*, version 1.0 (2026), Zenodo. https://doi.org/10.5281/zenodo.24182613
+
+The **Cite this repository** button on this page gives the same reference in APA and BibTeX.
 
 **Public datasets:** Empa, *Batteries & Supercaps* 2025, doi:10.1002/batt.202500155 · Battery Data Alliance, Battery Data Format examples, Zenodo 22230066. Cite the original authors when you use their data.
 

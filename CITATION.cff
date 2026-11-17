@@ -1,6 +1,6 @@
 # How to cite LIBs. GitHub reads this file and shows a "Cite this repository"
 # button on the repository page (APA and BibTeX, ready to copy).
-# After Zenodo gives LIBs a DOI, uncomment the `doi:` line and paste it in.
+# The DOI is the "all versions" (concept) DOI: it always resolves to the latest release.
 cff-version: 1.2.0
 message: "If LIBs helps your research, please cite it as below."
 type: software
@@ -15,10 +15,10 @@ authors:
   - family-names: Mpupuni
     given-names: Carlos Tafara
     affiliation: Chungnam National University
-    # orcid: "https://orcid.org/0000-0000-0000-0000"
+    orcid: "https://orcid.org/0009-0007-3486-9176"
 version: 1.0.0
-# date-released: 2026-11-20
-# doi: 10.5281/zenodo.0000000
+date-released: 2026-11-13
+doi: 10.5281/zenodo.24182613
 license: MIT
 repository-code: "https://github.com/carlostafarampupuni/LIBs"
 keywords:
