@@ -1,10 +1,12 @@
 """
-`libs`: run LIBs from the terminal, without opening a notebook.
+`batterylens` (or `libs`): run BatteryLens from the terminal, without opening a notebook.
 
     libs check  [PROJECT]            what would run, nothing written
     libs run    [PROJECT] [--only eis cycle ...]
     libs new    NAME                 start a new project from the template
     libs public list|download|ingest|figures [NAMES ...]
+    libs iqc    FILE [--spec iqc.yaml]   incoming inspection of a batch of cells
+    libs model  [PROJECT]            PyBaMM models fitted to the project's data
     libs labbook ...                 the lab book (same commands as `labbook`)
 
 PROJECT is a project folder (the one with Data/ and notebooks/). It
@@ -201,6 +203,70 @@ def cmd_public(a) -> None:
             print(f"  {name}: {path}")
 
 
+def cmd_iqc(a) -> None:
+    from battery_analysis.quality import inspect, load_spec, read_table, write_report
+    from battery_analysis.quality.iqc import Metric
+
+    if bool(a.file) == bool(a.dataset):
+        sys.exit("Give one of: a file of measured cells (libs iqc delivery.csv) "
+                 "or a dataset (libs iqc --dataset NAME).")
+    spec = load_spec(a.spec) if a.spec else None
+
+    if a.file:
+        src = Path(a.file).expanduser().resolve()
+        if not src.exists():
+            sys.exit(f"No such file: {src}")
+        table, title = read_table(src), f"Incoming inspection: {src.stem}"
+        out = Path(a.out).expanduser() if a.out else src.parent / f"IQC_{src.stem}"
+    else:
+        from battery_analysis.datasets import DatasetStore, load_spec as load_datasets
+        from battery_analysis.datasets.features import feature_table
+
+        project_dir = _project_dir(a.project)
+        ds = load_datasets(project_dir / "notebooks" / "datasets.yaml")
+        table = feature_table(DatasetStore(ds["_store"]), a.dataset)
+        if table.empty:
+            sys.exit(f"No cells for dataset '{a.dataset}'. Run: libs public ingest {a.dataset}")
+        title = f"Batch check: {a.dataset}"
+        out = Path(a.out).expanduser() if a.out else (
+            project_dir / "exports" / f"IQC_{a.dataset}")
+        if spec is None:   # cycling data: the numbers a cell buyer compares
+            from battery_analysis.quality import Spec
+            spec = Spec(id_column="cell_id", metrics=[
+                Metric("q0_ah", "Initial discharge capacity", "Ah"),
+                Metric("ce_median", "Coulombic efficiency (median)"),
+                Metric("mean_discharge_v_first", "Mean discharge voltage", "V"),
+                Metric("fade_pct_per_100", "Capacity fade", "% per 100 cycles"),
+            ])
+            spec.metrics = [m for m in spec.metrics if m.column in table]
+
+    res = inspect(table, spec)
+    paths = write_report(res, out, title=title)
+    c = res.counts
+    print(f"{len(res.cells)} cells: {c['PASS']} pass, {c['SUSPECT']} suspect, {c['FAIL']} fail")
+    print(f"  Report:   {paths['report']}")
+    print(f"  Per cell: {paths['cells']}")
+    if a.open:
+        _open(out)
+
+
+def cmd_model(a) -> None:
+    try:
+        import pybamm  # noqa: F401
+    except ImportError:
+        sys.exit('Modelling needs PyBaMM. Install it once with:  pip install -e ".[modelling]"')
+    from battery_analysis.modelling.run import run_project
+
+    project_dir = _project_dir(a.project)
+    print(f"Project: {project_dir}")
+    out = run_project(project_dir, a.only)
+    print("\nDone.")
+    for name, path in out.items():
+        print(f"  {name}: {path}")
+    if a.open:
+        _open(out["figures"])
+
+
 def cmd_labbook(a, rest: list[str]) -> None:
     from battery_analysis.labbook.cli import main as labbook_main
 
@@ -219,9 +285,11 @@ def _open(path: Path) -> None:
 
 
 def main(argv=None) -> None:
+    from battery_analysis import APP_NAME
+
     ap = argparse.ArgumentParser(
-        prog="libs",
-        description="LIBs: raw battery files in, figures and numbers out.")
+        prog=(Path(sys.argv[0]).stem if sys.argv and sys.argv[0] else "") in ("libs",) and "libs" or "batterylens",
+        description=f"{APP_NAME}: raw battery files in, figures, numbers and models out.")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("check", help="show what would run; writes nothing")
@@ -246,6 +314,21 @@ def main(argv=None) -> None:
     p.add_argument("--project")
     p.add_argument("--force", action="store_true", help="ingest again even if unchanged")
     p.set_defaults(fn=cmd_public)
+
+    p = sub.add_parser("iqc", help="incoming inspection: check a batch of cells against the datasheet")
+    p.add_argument("file", nargs="?", help="CSV or Excel file, one row per cell")
+    p.add_argument("--spec", help="datasheet limits (YAML), e.g. notebooks/iqc.yaml")
+    p.add_argument("--dataset", help="check the cells of a public dataset instead of a file")
+    p.add_argument("--project")
+    p.add_argument("--out", help="folder for the report (default: next to the file)")
+    p.add_argument("--open", action="store_true", help="open the report folder when done")
+    p.set_defaults(fn=cmd_iqc)
+
+    p = sub.add_parser("model", help="PyBaMM models fitted to the project's data (notebooks/model.yaml)")
+    p.add_argument("project", nargs="?")
+    p.add_argument("--only", nargs="+", choices=["rate", "plating"])
+    p.add_argument("--open", action="store_true", help="open the model figures folder when done")
+    p.set_defaults(fn=cmd_model)
 
     p = sub.add_parser("labbook", help="lab book: list, new, calc, report, templates")
     p.add_argument("--project")

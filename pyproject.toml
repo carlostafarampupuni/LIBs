@@ -23,10 +23,12 @@ drt-pydrttools = ["pyDRTtools", "cvxopt"]   # optional second DRT method
 fast-excel = ["python-calamine"]           # faster reading of large Excel exports
 doe = ["pyDOE3", "statsmodels"]   # design of experiments
 datasets = ["pyarrow", "requests", "tqdm"]   # large public datasets (Parquet store)
-all = ["impedance", "NewareNDA", "jupyterlab", "ipywidgets", "pyDOE3", "statsmodels", "pyarrow", "requests", "tqdm", "python-calamine"]
+modelling = ["pybamm>=26.8"]               # physics models fitted to your data (libs model)
+all = ["pybamm>=26.8", "impedance", "NewareNDA", "jupyterlab", "ipywidgets", "pyDOE3", "statsmodels", "pyarrow", "requests", "tqdm", "python-calamine"]
 
 [project.scripts]
 libs = "battery_analysis.cli:main"
+batterylens = "battery_analysis.cli:main"
 labbook = "battery_analysis.labbook.cli:main"
 
 [tool.setuptools.packages.find]

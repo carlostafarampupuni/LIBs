@@ -3,7 +3,7 @@
 cd "$(dirname "$0")" || exit 1
 
 if [ ! -x .venv/bin/libs ]; then
-  echo "LIBs is not installed yet. Double-click 'Install LIBs (Mac).command' first."
+  echo "BatteryLens is not installed yet. Double-click 'Install BatteryLens (Mac).command' first."
   read -r -p "Press Enter to close."
   exit 1
 fi

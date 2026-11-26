@@ -13,3 +13,6 @@ scripts. See the top-level Project class for the main entry point:
 """
 
 __version__ = "0.1.0"
+
+# The product name shown to users. Change it here (and in README.md) to rename the app.
+APP_NAME = "BatteryLens"

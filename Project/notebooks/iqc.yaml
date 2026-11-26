@@ -1,0 +1,24 @@
+# =========================================================
+# Incoming inspection (IQC) — the datasheet limits for one cell type
+# =========================================================
+# Run (in the LIBs folder):  libs iqc docs/examples/iqc_example_delivery.csv --spec Project/notebooks/iqc.yaml
+#
+# The measured file has one row per cell and one column per number.
+# Every column you list under `metrics` is checked twice:
+#   1. against min / max from the datasheet   -> FAIL if outside
+#   2. against the rest of this batch         -> SUSPECT if unusual (robust z-score)
+# Leave out min or max if the datasheet gives only one side.
+# Columns not listed here are ignored. With no spec file at all,
+# every numeric column gets the batch check only.
+#
+# The numbers below are an EXAMPLE (a 5 Ah 21700-type cell), not a real datasheet.
+
+id_column: cell_id          # the column with the serial number / barcode
+outlier_z: 3.5              # how unusual counts as SUSPECT (3.5 is the usual choice)
+min_rel_dev: 0.002          # ...and at least 0.2 % away from the batch median
+
+metrics:
+  capacity_ah:     {label: Discharge capacity,    unit: Ah, nominal: 5.0, min: 4.85}
+  resistance_mohm: {label: AC resistance (1 kHz), unit: mΩ, max: 25}
+  ocv_v:           {label: Open-circuit voltage,  unit: V,  min: 3.55, max: 3.65}
+  mass_g:          {label: Mass,                  unit: g,  nominal: 68.0, min: 66.5, max: 69.5}
