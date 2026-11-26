@@ -20,7 +20,7 @@ Two kinds of sections live in a project's config.yaml:
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
@@ -640,7 +640,16 @@ class GCDBatchConfig(BaseModel):
     # of 20-80 % of stripping (stripping to a cut-off voltage, e.g. Na‖Al/Cu,
     # where the end of stripping is the jump to the cut-off).
     strip_plateau: str = "end"
+    # Where the plating (growth) voltage is read, for ΔV_nuc-growth and
+    # hysteresis: "end" = mean of the last plateau_frac of plating;
+    # "recovered" = the plateau the voltage recovers to after the nucleation
+    # dip (right when plating polarises again late in the half-cycle).
+    growth_plateau: Literal["end", "recovered"] = "end"
     min_halfcycle_points: int = 10
+    # Leave out of CE/LLI the cycles that plated less than this fraction of
+    # the cell's full plating capacity (cell exhausted, plating stopped at the
+    # cycler's voltage limit). None = keep every cycle.
+    min_plate_fraction: Optional[float] = None
     method3: GCDMethod3Config = Field(default_factory=GCDMethod3Config)
     # Which cells (file names without extension) the analysis and plots use,
     # in order — one per line, comment a line out (#) to leave that cell out
@@ -650,6 +659,11 @@ class GCDBatchConfig(BaseModel):
     # Optional per-batch rename, file-name sample -> sample name. Normally
     # empty: names and colours live in config.yaml (samples: aliases:).
     sample_names: Dict[str, str] = Field(default_factory=dict)
+    # Cell metadata true for this whole batch (e.g. its electrolyte or
+    # separator), applied over config.yaml cell_defaults and under each
+    # sample's own `cell:` — for a sample run in different electrolytes
+    # in different batches.
+    cell: Optional[CellMetadata] = None
     # Voltage-vs-capacity profiles: which cycles (plot_gcd draws one figure per sample).
     profile_cycles: List[int] = Field(default_factory=lambda: [1, 2, 3])
     # One block per figure; a figure is drawn only if its block is in gcd.yaml.

@@ -1,7 +1,7 @@
 @echo off
-rem Double-click to install BatteryLens. Run it once per computer.
+rem Double-click to install LIBs. Run it once per computer.
 cd /d "%~dp0"
-echo Installing BatteryLens in: %CD%
+echo Installing LIBs in: %CD%
 echo.
 
 where py >nul 2>nul && (set "PY=py -3") || (set "PY=python")
@@ -11,7 +11,7 @@ where py >nul 2>nul && (set "PY=py -3") || (set "PY=python")
 .venv\Scripts\python -m pip install --upgrade pip || goto fail
 .venv\Scripts\python -m pip install -e ".[all]" || goto fail
 echo.
-echo BatteryLens is installed. Double-click "Run BatteryLens (Windows).bat" to analyse your data.
+echo LIBs is installed. Double-click "Run LIBs (Windows).bat" to analyse your data.
 pause
 exit /b 0
 

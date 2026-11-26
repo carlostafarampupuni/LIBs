@@ -103,6 +103,21 @@ def is_neware_csv(filepath) -> bool:
         return False
 
 
+def set_current_mA(current, name="") -> float:
+    """
+    The current the cycler drove in the plating/stripping steps (mA): the
+    median |I| of the points that carry current. Points logged at ~0 mA (rest,
+    or a step that kept logging after the cell hit the cycler's voltage limit
+    and stopped passing current — Batch3 after exhaustion) are not the set
+    current; left in, they pull the median to 0 and the electrode area
+    (= set current / current density) to 0 cm².
+    """
+    i = pd.Series(current, dtype=float).abs().dropna()
+    if i.empty or i.max() <= 0:
+        raise ValueError(f"{name}: no plating/stripping current recorded — can't work out the electrode area.")
+    return float(i[i > 0.05 * i.max()].median())
+
+
 def read_neware_gcd(filepath, cutoff_v: float = 1.0, plating_sign: int = -1):
     """
     Read one NEWARE file (BTSDA .xlsx/.csv, or .ndax) into the same table

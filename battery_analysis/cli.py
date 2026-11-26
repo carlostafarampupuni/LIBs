@@ -1,5 +1,5 @@
 """
-`batterylens` (or `libs`): run BatteryLens from the terminal, without opening a notebook.
+`libs`: run LIBs from the terminal, without opening a notebook.
 
     libs check  [PROJECT]            what would run, nothing written
     libs run    [PROJECT] [--only eis cycle ...]
@@ -288,7 +288,7 @@ def main(argv=None) -> None:
     from battery_analysis import APP_NAME
 
     ap = argparse.ArgumentParser(
-        prog=(Path(sys.argv[0]).stem if sys.argv and sys.argv[0] else "") in ("libs",) and "libs" or "batterylens",
+        prog="libs",
         description=f"{APP_NAME}: raw battery files in, figures, numbers and models out.")
     sub = ap.add_subparsers(dest="cmd", required=True)
 

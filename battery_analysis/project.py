@@ -1077,7 +1077,20 @@ class Project:
             for batch_name, status in batches.items():
                 mark = "✅" if status == "ok" else "❌"
                 print(f"{mark} {technique}/{batch_name}: {status}")
+        self._write_engine_version(results)
         return results
+
+    def _write_engine_version(self, results: dict) -> None:
+        """Record which engine version/commit made these results (reproducibility)."""
+        import json
+        from battery_analysis.engine_info import engine_info
+        info = {**engine_info(), "results": results}
+        out = self.config.resolve(self.config.paths.exports_root)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "engine_version.json").write_text(json.dumps(info, indent=1, ensure_ascii=False))
+        commit = (info["commit"] or "no git")[:7]
+        note = " + uncommitted changes" if info["uncommitted_changes"] else ""
+        print(f"🔖 {info['engine']} {info['version']} ({commit}{note}) → {out / 'engine_version.json'}")
 
     # =====================================================
     # Engineered feature export — the ML-ready foundation

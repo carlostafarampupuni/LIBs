@@ -17,7 +17,7 @@ from battery_analysis.database.repository import ProjectRepository
 from battery_analysis.discovery import color_for
 
 from .discovery import discover_gcd_files, current_density_from_folder, resolve_gcd_folder
-from .io import read_zive_csv, read_neware_gcd, is_zive_csv
+from .io import read_zive_csv, read_neware_gcd, is_zive_csv, set_current_mA
 from .analyzer import analyze_gcd
 from .ce_method3 import ce_method3
 
@@ -40,7 +40,7 @@ def _neware_capacities(path, df, current_density):
     from battery_analysis.analysis.cycling_common.neware_io import NewareParser
     p = NewareParser(path, ce="charge/discharge")
     rec = p.records
-    i_mA = rec.loc[rec["direction"] != "rest", "current_mA"].abs().median()
+    i_mA = set_current_mA(rec.loc[rec["direction"] != "rest", "current_mA"], Path(path).name)
     area = i_mA / current_density
     meas = p.cycle_summary().set_index("Cycle")
     df = df.copy()
@@ -55,6 +55,34 @@ def _neware_capacities(path, df, current_density):
     df["LLI_cumul (mAh/cm2)"] = df["LLI (mAh/cm2)"].cumsum().round(5)
     df["cap_ret (%)"] = (100 * q_s / q_s.iloc[0]).round(2)
     return df, area
+
+
+def _drop_exhausted_cycles(name, df, anomalies, min_plate_fraction):
+    """
+    Leave out of the per-cycle results the cycles that plated less than
+    min_plate_fraction of the full plating capacity (the largest plated
+    capacity of the cell = the protocol's plating step). In those cycles the
+    cell hit the voltage limit before the step finished (Na counter or
+    electrolyte used up), so their CE measures exhaustion, not
+    plating/stripping reversibility. The raw trace keeps them, so the
+    voltage–time plot still shows them.
+    """
+    if not min_plate_fraction or df.empty:
+        return df, anomalies
+    q_p = df["Q_plate (mAh/cm2)"].astype(float)
+    full = q_p.max()
+    if not full == full or full <= 0:
+        return df, anomalies
+    keep = q_p >= min_plate_fraction * full
+    dropped = df.loc[~keep, "cycle"].astype(int).tolist()
+    if not dropped:
+        return df, anomalies
+    df = df[keep].copy()
+    df["LLI_cumul (mAh/cm2)"] = df["LLI (mAh/cm2)"].cumsum().round(5)
+    anomalies = [a for a in anomalies if int(a[0]) not in dropped]
+    print(f"   {name}: cycle(s) {', '.join(map(str, dropped))} left out — plated < "
+          f"{min_plate_fraction:.0%} of {full:.2f} mAh cm⁻² (cell exhausted)")
+    return df, anomalies
 
 
 def _warn_neware_cycles(name, trace, df, set_mA):
@@ -111,7 +139,9 @@ def import_gcd(config: ProjectConfig, gcd_cfg, repo: ProjectRepository, project_
             (global_override.color if global_override and global_override.color else None)
             or color_for(color_idx, config.palette or None)
         )
-        cell = config.cell_metadata_for(sample.name)
+        # project cell_defaults < this batch's `cell:` < the sample's own `cell:`
+        sample_cell = global_override.cell if global_override else None
+        cell = config.cell_defaults.merged_with(gcd_cfg.cell).merged_with(sample_cell)
         sample_id = repo.get_or_create_sample(project_id, sample.name, color=color)
 
         for file in sample.files:
@@ -148,16 +178,24 @@ def import_gcd(config: ProjectConfig, gcd_cfg, repo: ProjectRepository, project_
                 trace["Time(h)"], trace["Voltage(V)"], sample.name, current_density,
                 plating_sign=gcd_cfg.plating_sign, nuc_frac=gcd_cfg.nuc_frac,
                 plateau_frac=gcd_cfg.plateau_frac, spike_z_thresh=gcd_cfg.spike_z_thresh,
-                strip_plateau=gcd_cfg.strip_plateau,
+                strip_plateau=gcd_cfg.strip_plateau, growth_plateau=gcd_cfg.growth_plateau,
                 min_halfcycle_points=gcd_cfg.min_halfcycle_points,
                 phase=trace["phase"] if is_neware else None,
                 cutoff_v=gcd_cfg.cutoff_v if is_neware else None,
             )
+            # A cell commented out of cells: is still stored (the database keeps
+            # all data) but is not in any result, so it gets no messages here.
+            listed = not gcd_cfg.cells or file.path.stem in gcd_cfg.cells
             if is_neware and not df.empty:
                 df, area = _neware_capacities(file.path, df, current_density)
-                print(f"   {file.path.name} -> {sample.name}: {len(df)} cycle(s), electrode {area:.3f} cm² "
-                      f"(from current / {current_density:g} mA cm⁻²)")
-                _warn_neware_cycles(file.path.name, trace, df, area * current_density)
+                if listed:
+                    print(f"   {file.path.name} -> {sample.name}: {len(df)} cycle(s), electrode {area:.3f} cm² "
+                          f"(from current / {current_density:g} mA cm⁻²)")
+                    _warn_neware_cycles(file.path.name, trace, df, area * current_density)
+            if listed:
+                df, anomalies = _drop_exhausted_cycles(file.path.name, df, anomalies, gcd_cfg.min_plate_fraction)
+            else:
+                print(f"   {file.path.name}: stored, not in the results (commented out under cells:)")
             repo.save_gcd_cycle_results(experiment_id, df)
             repo.save_gcd_anomalies(experiment_id, anomalies)
 

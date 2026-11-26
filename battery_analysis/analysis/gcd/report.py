@@ -17,7 +17,8 @@ from .discovery import current_density_from_folder
 # Li/Li+); plating is the negative half-cycle.
 GLOSSARY = """\
   V_nucleation      most negative voltage at the start of plating (the nucleation dip)
-  V_growth          plating plateau = mean of the last plateau_frac of plating (steady growth)
+  V_growth          plating plateau: the level the voltage recovers to after the dip (growth_plateau: recovered)
+                    or mean of the last plateau_frac of plating (growth_plateau: end, the default)
   ΔV_nuc-growth     |V_nucleation − V_growth| = nucleation overpotential: the extra push to form nuclei
   dip genuine       the voltage recovers after the dip (a real nucleation barrier, not noise)
   V_strip_peak      highest stripping voltage in the middle 20–80 % of stripping

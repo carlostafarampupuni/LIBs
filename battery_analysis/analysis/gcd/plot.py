@@ -137,7 +137,7 @@ def _half_cycles(config, gcd_cfg, source_folder):
 @lru_cache(maxsize=32)   # several figures need the same file; read it once (re-read if the file changes)
 def _read_half_cycles(path, mtime, j, cutoff_v, rest_hours, plating_sign, min_points):
     from .analyzer import _pair_cycles, _segment_by_phase, _segment_halfcycles
-    from .io import is_zive_csv, read_neware_gcd, read_zive_csv
+    from .io import is_zive_csv, read_neware_gcd, read_zive_csv, set_current_mA
     if path.suffix.lower() == ".csv" and is_zive_csv(path):
         tr = read_zive_csv(path, cutoff_v=cutoff_v, rest_hours=rest_hours)
         segs = _segment_halfcycles(tr["Time(h)"], tr["Voltage(V)"], plating_sign, min_points)
@@ -145,7 +145,7 @@ def _read_half_cycles(path, mtime, j, cutoff_v, rest_hours, plating_sign, min_po
         tr = read_neware_gcd(path, cutoff_v=cutoff_v, plating_sign=plating_sign)
         # x = the capacity the cycler measured (mAh -> mAh/cm², area = set current / j),
         # not time × j: right even where the cycler ran a step at another current
-        area = tr["Current(mA)"].abs().median() / j
+        area = set_current_mA(tr["Current(mA)"], path.name) / j
         segs = _segment_by_phase(tr["Capacity(mAh)"] / area / j, tr["Voltage(V)"], tr["phase"], min_points)
     out = {}
     for k, ((px, py), (sx, sy)) in enumerate(_pair_cycles(segs), start=1):

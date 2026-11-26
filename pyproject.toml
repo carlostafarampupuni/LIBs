@@ -28,7 +28,6 @@ all = ["pybamm>=26.8", "impedance", "NewareNDA", "jupyterlab", "ipywidgets", "py
 
 [project.scripts]
 libs = "battery_analysis.cli:main"
-batterylens = "battery_analysis.cli:main"
 labbook = "battery_analysis.labbook.cli:main"
 
 [tool.setuptools.packages.find]

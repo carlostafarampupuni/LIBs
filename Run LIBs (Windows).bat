@@ -4,7 +4,7 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 if not exist ".venv\Scripts\libs.exe" (
-  echo BatteryLens is not installed yet. Double-click "Install BatteryLens (Windows).bat" first.
+  echo LIBs is not installed yet. Double-click "Install LIBs (Windows).bat" first.
   pause
   exit /b 1
 )

@@ -73,7 +73,7 @@ def _pair_cycles(segs):
     return cycles
 
 
-def _nucleation_metrics(px, py, plating_sign, nuc_frac, plateau_frac):
+def _nucleation_metrics(px, py, plating_sign, nuc_frac, plateau_frac, growth_plateau="end"):
     n = len(py)
     n_nuc = max(int(n * nuc_frac), 3)
     n_confirm = max(int(n * 0.05), 3)
@@ -86,7 +86,19 @@ def _nucleation_metrics(px, py, plating_sign, nuc_frac, plateau_frac):
 
     V_nuc = float(py.iloc[nuc_idx])
     t_nuc = float(px.iloc[nuc_idx])
-    V_plateau = float(plateau_window.mean())
+    if growth_plateau == "recovered":
+        # Growth voltage = the plateau the voltage recovers to after the dip:
+        # the least-polarised level reached after it (rolling median over ~2 %
+        # of plating, so a single noisy point can't set it). Unlike "end", a
+        # cell that polarises again late in plating (electrolyte or counter
+        # electrode running out) does not drag V_growth down and shrink ΔV.
+        k = max(int(n * 0.02), 3)
+        after = py.iloc[nuc_idx:].rolling(k, center=True, min_periods=1).median()
+        V_plateau = float(after.max() if plating_sign == -1 else after.min())
+    elif growth_plateau == "end":   # mean of the last plateau_frac of plating
+        V_plateau = float(plateau_window.mean())
+    else:
+        raise ValueError(f"growth_plateau must be 'end' or 'recovered', not {growth_plateau!r}")
 
     confirm_end = min(nuc_idx + n_confirm, n)
     if confirm_end > nuc_idx + 1:
@@ -157,7 +169,7 @@ def analyze_gcd(
     x, y, label, current_density_mA_cm2,
     plating_sign=-1, nuc_frac=0.15, plateau_frac=0.25,
     spike_z_thresh=3.5, min_halfcycle_points=10, phase=None, strip_plateau="end",
-    cutoff_v=None,
+    cutoff_v=None, growth_plateau="end",
 ):
     """
     Returns (df, anomalies) exactly as the original — one row per cycle
@@ -193,7 +205,7 @@ def analyze_gcd(
         cap_ret = (Q_s / Q_strip_c1 * 100) if Q_strip_c1 else float("nan")
 
         t_nuc, V_nuc, V_plat_p, eta_nuc, genuine_dip = _nucleation_metrics(
-            px, py, plating_sign, nuc_frac, plateau_frac)
+            px, py, plating_sign, nuc_frac, plateau_frac, growth_plateau)
         # The cut-off point (jump to cutoff_v at the end of stripping) stays in
         # the trace and the capacity, but is not part of the stripping plateau,
         # and it is the expected end of the step, not a voltage spike.
@@ -250,6 +262,13 @@ def narrative(df: pd.DataFrame, anomalies: list, label: str, current_density_mA_
     """
     if df.empty:
         return f"{label}: no complete plating/stripping cycles detected."
+    # Values come back from the database; a missing one is None, not NaN.
+    df = df.copy()
+    for col in ("CE (%)", "LLI_cumul (mAh/cm2)", "cap_ret (%)", "eta_nuc (V)", "hysteresis (V)"):
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    if df["CE (%)"].dropna().empty or df["LLI_cumul (mAh/cm2)"].dropna().empty:
+        return (f"{label}: no CE — plated/stripped capacities are missing for every cycle "
+                "(check the electrode area / current in the import messages).")
 
     mean_CE = df["CE (%)"].mean()
     mean_eta = df["eta_nuc (V)"].mean()
