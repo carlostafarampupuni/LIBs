@@ -188,20 +188,6 @@ libs iqc docs/examples/iqc_example_delivery.csv --spec Project/notebooks/iqc.yam
 Without `--spec`, every numeric column gets the batch check only. To check the cells of a cycling dataset instead of a file: `libs iqc --dataset empa_aurora_full`.
 
 
-### Physics models (PyBaMM) fitted to your data
-
-LIBs can fit a physics model of the battery to the data already in your project, so you get physical numbers, not just curves. Install it once with `pip install -e ".[modelling]"`, describe what to model in `notebooks/model.yaml` (the template explains every line), then:
-
-```bash
-libs model Project
-```
-
-| What you have | What the model gives you |
-|---|---|
-| **Rate capability** of cathode ‖ Li-metal coin cells (LFP, NMC) | A PyBaMM half-cell model fitted to your capacity at every C-rate. For each cell: the extra series resistance (anode interface, SEI, contacts) and a cathode diffusivity factor. Compare anodes, coatings or electrolytes on these numbers. |
-| **Plating and stripping** (anode-free Na or Li, Li‖Cu) | Your plating overpotential compared with PyBaMM's plating kinetics: an apparent rate constant *k* where the overpotential is kinetic, and a "resistive" flag where it is too large to be kinetics. |
-
-You get `exports/Model/Model_report.md`, CSV tables and figures of measured against simulated data in `Figures/Model/`. The report states each model's assumptions: compare your samples with each other rather than with literature values.
 ---
 
 ## 7. The terminal, for those who prefer it
@@ -220,7 +206,6 @@ Everything the double-click files do is also one command. Open Terminal (Mac) or
 | `libs new MyStudy` | Starts a new, empty project from the template. |
 | `libs public list` / `download` / `ingest` / `figures` | Public and large datasets (section 6). |
 | `libs iqc delivery.csv --spec Project/notebooks/iqc.yaml` | Incoming inspection of a batch of cells (section 6). |
-| `libs model Project` | PyBaMM models fitted to your data (section 6). |
 | `libs labbook new "My electrolyte" --template electrolyte_additive` | Starts a lab-book entry. |
 | `libs labbook report latest` | Makes a PDF of the latest lab-book entry. |
 

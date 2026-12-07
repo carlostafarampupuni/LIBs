@@ -6,7 +6,6 @@
     libs new    NAME                 start a new project from the template
     libs public list|download|ingest|figures [NAMES ...]
     libs iqc    FILE [--spec iqc.yaml]   incoming inspection of a batch of cells
-    libs model  [PROJECT]            PyBaMM models fitted to the project's data
     libs labbook ...                 the lab book (same commands as `labbook`)
 
 PROJECT is a project folder (the one with Data/ and notebooks/). It
@@ -250,23 +249,6 @@ def cmd_iqc(a) -> None:
         _open(out)
 
 
-def cmd_model(a) -> None:
-    try:
-        import pybamm  # noqa: F401
-    except ImportError:
-        sys.exit('Modelling needs PyBaMM. Install it once with:  pip install -e ".[modelling]"')
-    from battery_analysis.modelling.run import run_project
-
-    project_dir = _project_dir(a.project)
-    print(f"Project: {project_dir}")
-    out = run_project(project_dir, a.only)
-    print("\nDone.")
-    for name, path in out.items():
-        print(f"  {name}: {path}")
-    if a.open:
-        _open(out["figures"])
-
-
 def cmd_labbook(a, rest: list[str]) -> None:
     from battery_analysis.labbook.cli import main as labbook_main
 
@@ -289,7 +271,7 @@ def main(argv=None) -> None:
 
     ap = argparse.ArgumentParser(
         prog="libs",
-        description=f"{APP_NAME}: raw battery files in, figures, numbers and models out.")
+        description=f"{APP_NAME}: raw battery files in, figures and numbers out.")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("check", help="show what would run; writes nothing")
@@ -323,12 +305,6 @@ def main(argv=None) -> None:
     p.add_argument("--out", help="folder for the report (default: next to the file)")
     p.add_argument("--open", action="store_true", help="open the report folder when done")
     p.set_defaults(fn=cmd_iqc)
-
-    p = sub.add_parser("model", help="PyBaMM models fitted to the project's data (notebooks/model.yaml)")
-    p.add_argument("project", nargs="?")
-    p.add_argument("--only", nargs="+", choices=["rate", "plating"])
-    p.add_argument("--open", action="store_true", help="open the model figures folder when done")
-    p.set_defaults(fn=cmd_model)
 
     p = sub.add_parser("labbook", help="lab book: list, new, calc, report, templates")
     p.add_argument("--project")
