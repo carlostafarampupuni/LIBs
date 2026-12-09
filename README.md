@@ -8,9 +8,9 @@ LIBs handles one coin cell or hundreds. It ingested the 199-cell Empa dataset (a
 
 ![Capacity retention of 199 coin cells from the Empa dataset, drawn by LIBs](docs/images/empa_199_cells_retention.svg)
 
-**What it analyses:** GCD and Coulombic efficiency (plating and stripping), long cycling, rate capability, dQ/dV, EIS and DRT, XPS peak fitting, CV, FTIR, SEM images, GITT and Tafel.
+**What it analyses:** GCD and Coulombic efficiency (plating and stripping), long cycling, rate capability, dQ/dV, EIS and DRT, XPS peak fitting, CV, FTIR, XRD, SEM images, GITT and Tafel.
 
-**Instruments it reads:** NEWARE, WonATech (WBCS and ZIVE), BioLogic (EC-Lab), IVIUM and ESPEC. It recognises the instrument from the file itself.
+**Instruments it reads:** NEWARE, WonATech (WBCS and ZIVE), BioLogic (EC-Lab), IVIUM and ESPEC; for XRD, Panalytical, Bruker, Rigaku and plain text or Excel exports. It recognises the instrument from the file itself.
 
 ---
 
@@ -69,6 +69,7 @@ Project/Data/GCD/Batch1/SampleB-1.ndax
 | EIS (and DRT) | `Data/EIS/<batch>/<sample>/` | IVIUM `.txt`; BioLogic `.mpt` |
 | XPS | `Data/XPS/<batch>/` | Avantage workbooks or 2-column text files |
 | SEM | `Data/SEM/<batch>/` | images |
+| XRD | `Data/XRD/<batch>/` | Panalytical `.xrdml`; Bruker `.brml`, `.uxd`; Rigaku `.ras`; any `.xy`, `.csv`, `.txt`, `.dat`, `.xlsx` with 2θ and intensity columns. Bruker binary `.raw`: export it as `.xy` first |
 
 **Name each file `<sample>-<number>`**, for example `SampleA-1`, `SampleA-2`. The part before the dash is the sample, and the number is the replicate cell. LIBs never changes your raw files.
 
@@ -98,6 +99,8 @@ Most techniques need nothing more. Two do:
 
 - **GCD needs the current density.** The easiest way is to put it in the folder name: `Data/GCD/GCD1.0/` means 1.0 mA cm⁻², and `GCD0.5` means 0.5 mA cm⁻². Without it, LIBs still draws voltage against time but can't calculate capacity or CE.
 - **ESPEC files need the active mass of each channel**, because the files don't record it. See `notebooks/cycle.yaml`, section "ESPEC".
+
+Optional for XRD: to label peaks with phases (Cu (111), Li (110), ...), list reference phases under `references:` in `notebooks/xrd.yaml`. Without them, LIBs still finds every peak and gives its position, d-spacing, width and crystallite size.
 
 ### Step 4: Double-click Run LIBs
 

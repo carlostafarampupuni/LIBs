@@ -369,10 +369,13 @@ CREATE INDEX IF NOT EXISTS idx_ftir_point_experiment
 
 XRD_SCHEMA = """
 CREATE TABLE IF NOT EXISTS xrd_point (
-    experiment_id INTEGER REFERENCES experiment(id), two_theta REAL, intensity REAL
+    experiment_id INTEGER REFERENCES experiment(id), two_theta REAL, intensity REAL,
+    idx INTEGER
 );
 CREATE TABLE IF NOT EXISTS xrd_peak (
-    experiment_id INTEGER REFERENCES experiment(id), two_theta REAL, d_spacing REAL, assignment TEXT
+    experiment_id INTEGER REFERENCES experiment(id), two_theta REAL, d_spacing REAL, assignment TEXT,
+    intensity REAL, rel_intensity REAL, fwhm_deg REAL, area REAL, crystallite_nm REAL,
+    phase TEXT, hkl TEXT, fit TEXT, wavelength_a REAL
 );
 
 CREATE INDEX IF NOT EXISTS idx_xrd_point_experiment
@@ -487,6 +490,21 @@ MIGRATIONS = {
     "sem_metric": [
         ("role", "TEXT"),
         ("image_path", "TEXT"),
+    ],
+    # xrd_point / xrd_peak existed as unused placeholders before XRD was built.
+    "xrd_point": [
+        ("idx", "INTEGER"),
+    ],
+    "xrd_peak": [
+        ("intensity", "REAL"),
+        ("rel_intensity", "REAL"),
+        ("fwhm_deg", "REAL"),
+        ("area", "REAL"),
+        ("crystallite_nm", "REAL"),
+        ("phase", "TEXT"),
+        ("hkl", "TEXT"),
+        ("fit", "TEXT"),
+        ("wavelength_a", "REAL"),
     ],
 }
 

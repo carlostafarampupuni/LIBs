@@ -42,6 +42,7 @@ from battery_analysis.config.schema import (
     EISTechniqueConfig, DRTTechniqueConfig, CycleTechniqueConfig, RateTechniqueConfig,
     GCDTechniqueConfig, DQDVTechniqueConfig,
     RICTechniqueConfig, SEMTechniqueConfig, FTIRTechniqueConfig, CVTechniqueConfig,
+    XRDTechniqueConfig,
 )
 
 _TECHNIQUE_SCHEMAS = {
@@ -55,6 +56,7 @@ _TECHNIQUE_SCHEMAS = {
     "sem": SEMTechniqueConfig,
     "ftir": FTIRTechniqueConfig,
     "cv": CVTechniqueConfig,
+    "xrd": XRDTechniqueConfig,
 }
 
 # Techniques whose YAML is a flat batches:{} config (get_batch() resolves
@@ -63,7 +65,7 @@ _TECHNIQUE_SCHEMAS = {
 # data_subfolder of their own; the raw EIS spectra come from whichever
 # EIS batch is separately selected via _eis_batch().
 _BATCHED_TECHNIQUES = {
-    "eis", "drt", "cycle", "rate", "gcd", "dqdv", "ric", "sem", "ftir", "cv",
+    "eis", "drt", "cycle", "rate", "gcd", "dqdv", "ric", "sem", "ftir", "cv", "xrd",
 }
 
 # Techniques whose batch has no raw folder to derive a name from
@@ -90,7 +92,7 @@ def _eis_export_kwargs(batch_name: str) -> dict:
     return {"filename": f"EIS_{batch_name}.xlsx"}
 
 
-_RUN_ALL_ORDER = ["eis", "drt", "cycle", "rate", "gcd", "xps", "tafel", "gitt", "dqdv", "ric", "sem", "ftir", "cv", "sheets"]
+_RUN_ALL_ORDER = ["eis", "drt", "cycle", "rate", "gcd", "xps", "tafel", "gitt", "dqdv", "ric", "sem", "ftir", "xrd", "cv", "sheets"]
 
 # =====================================================
 # export_features() — flattens ANY technique's analyze_x() output into
@@ -190,6 +192,11 @@ _RUN_ALL_STEPS = {
         ("import_ftir", _no_extra_kwargs),
         ("analyze_ftir", _no_extra_kwargs),
         ("plot_ftir", _no_extra_kwargs),
+    ],
+    "xrd": [
+        ("import_xrd", _no_extra_kwargs),
+        ("analyze_xrd", _no_extra_kwargs),
+        ("plot_xrd", _no_extra_kwargs),
     ],
     "cv": [
         ("import_cv", _no_extra_kwargs),
@@ -915,6 +922,26 @@ class Project:
     # FTIR — curated-Excel spectra, no raw-import step
     # =====================================================
 
+    # =====================================================
+    # XRD — raw diffractometer files, any format
+    # =====================================================
+
+    def import_xrd(self, batch: Optional[str] = None) -> int:
+        from battery_analysis.analysis.xrd.importer import import_xrd
+        xrd_cfg = self._batch("xrd", batch)
+        return import_xrd(self.config, xrd_cfg, self.repo, self.project_id, batch_name=self.batch_name("xrd"))
+
+    def analyze_xrd(self, verbose: bool = True, batch: Optional[str] = None) -> dict:
+        from battery_analysis.analysis.xrd.report import run_analysis
+        xrd_cfg = self._batch("xrd", batch)
+        return run_analysis(self.config, xrd_cfg, self.repo, self.project_id,
+                            verbose=verbose, batch_name=self.batch_name("xrd"))
+
+    def plot_xrd(self, batch: Optional[str] = None) -> None:
+        from battery_analysis.analysis.xrd.plot import run_plot
+        xrd_cfg = self._batch("xrd", batch)
+        run_plot(self.config, xrd_cfg, self.repo, self.project_id, batch_name=self.batch_name("xrd"))
+
     def import_ftir(self, batch: Optional[str] = None) -> int:
         from battery_analysis.analysis.ftir.importer import import_ftir
         ftir_cfg = self._batch("ftir", batch)
@@ -1138,7 +1165,7 @@ class Project:
         analyze_methods = {
             "eis": self.analyze_eis, "cycle": self.analyze_cycle, "gcd": self.analyze_gcd,
             "xps": self.analyze_xps, "dqdv": self.analyze_dqdv, "ric": self.analyze_ric,
-            "sem": self.analyze_sem, "ftir": self.analyze_ftir, "cv": self.analyze_cv,
+            "sem": self.analyze_sem, "ftir": self.analyze_ftir, "xrd": self.analyze_xrd, "cv": self.analyze_cv,
             "tafel": self.analyze_tafel, "gitt": self.analyze_gitt,
             # "rate" has no analyze_rate() (no degradation-analysis step exists for
             # it yet) and "drt" has no per-sample analyze step of its own — both
@@ -1202,7 +1229,7 @@ class Project:
         if you want the story to reflect a specific batch.
         """
         techniques = techniques or [
-            t for t in ("eis", "drt", "cycle", "gcd", "xps", "dqdv", "ric", "sem", "ftir", "cv")
+            t for t in ("eis", "drt", "cycle", "gcd", "xps", "dqdv", "ric", "sem", "ftir", "xrd", "cv")
             if t in self._techniques
         ]
         sections = [f"# Story — {self.config.project.name}\n"]
@@ -1321,6 +1348,13 @@ class Project:
                 for sample_name, r in results.items():
                     sections.append(r["narrative"] + "\n")
 
+        if "xrd" in techniques:
+            results = self.analyze_xrd(verbose=False)
+            if results:
+                sections.append("## XRD\n")
+                for sample_name, r in results.items():
+                    sections.append(r["narrative"] + "\n")
+
         if "cv" in techniques:
             results = self.analyze_cv(verbose=False)
             if results:
@@ -1331,7 +1365,7 @@ class Project:
         # --- placeholders for techniques not yet migrated ---
         not_migrated = [
             t for t in techniques
-            if t not in ("eis", "drt", "cycle", "gcd", "xps", "dqdv", "ric", "sem", "ftir", "cv")
+            if t not in ("eis", "drt", "cycle", "gcd", "xps", "dqdv", "ric", "sem", "ftir", "xrd", "cv")
             and t in self._techniques
         ]
         if not_migrated:

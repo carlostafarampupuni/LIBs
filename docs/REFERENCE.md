@@ -185,7 +185,7 @@ LIBs/
 │                           (you don't need to open this)
 ├── Project/              ← an example project — copy it to start a new one
 │   ├── Data/               your raw instrument files, one folder per technique
-│   │   ├── EIS/  Cycle/  Rate/  GCD/  XPS/  CV/  FTIR/  SEM/
+│   │   ├── EIS/  Cycle/  Rate/  GCD/  XPS/  CV/  FTIR/  XRD/  SEM/
 │   ├── notebooks/          every notebook AND every YAML, side by side
 │   │   ├── config.yaml       shared: project name, samples, colours, cell chemistry
 │   │   ├── gcd.yaml  eis.yaml  cycle.yaml  rate.yaml  dqdv.yaml  drt.yaml ...
@@ -453,6 +453,7 @@ LIBs reads two kinds of WonATech export.
 | **XPS** | `xps.ipynb` | automatic peak fitting of raw spectra (Avantage workbooks or 2-column files) or plotting of already-fitted exports (XPSPeak layout), per batch: charge correction, Shirley/Tougaard backgrounds, constrained peaks and doublets, Monte Carlo errors, atomic %, survey and stacked survey; peak models in `xps.yaml` |
 | **CV** | `cv.ipynb` | overlays at each scan rate (from a curated Excel workbook) |
 | **FTIR** | `ftir.ipynb` | spectra (from a curated Excel workbook) |
+| **XRD** | `xrd.ipynb` | raw patterns in any common format: background, peaks, d-spacing, Scherrer crystallite size, phase matching to references (`xrd.yaml`) |
 | **SEM** | `sem.ipynb` | thickness, gap, porosity and particle-size measurements from images |
 | **Tafel** | `tafel.ipynb` | i0 and α from galvanostatic pulses by four methods (workbook-style, Butler–Volmer, Tafel region, linear), optional IR correction, check against a hand-built workbook |
 | **GITT** | `gitt.ipynb` | diffusion coefficients (classic Weppner–Huggins with validity check, and the √t pulse method), OCV vs state |

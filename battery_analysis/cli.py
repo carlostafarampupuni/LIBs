@@ -23,7 +23,7 @@ from pathlib import Path
 os.environ.setdefault("MPLBACKEND", "Agg")
 
 TECHNIQUES = ["eis", "drt", "cycle", "rate", "gcd", "xps", "tafel", "gitt",
-              "dqdv", "ric", "sem", "ftir", "cv", "sheets"]
+              "dqdv", "ric", "sem", "ftir", "xrd", "cv", "sheets"]
 
 
 def _project_dir(arg: str | None) -> Path:

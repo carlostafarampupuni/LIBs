@@ -1002,6 +1002,58 @@ class ProjectRepository:
         return pd.read_sql_query(query, self.conn, params=params)
 
     # =====================================================
+    # XRD — raw diffraction patterns and their peaks, technique='xrd'.
+    # =====================================================
+
+    def clear_xrd(self, experiment_id: int) -> None:
+        self.conn.execute("DELETE FROM xrd_point WHERE experiment_id = ?", (experiment_id,))
+        self.conn.execute("DELETE FROM xrd_peak WHERE experiment_id = ?", (experiment_id,))
+        self.conn.execute("DELETE FROM raw_file WHERE experiment_id = ?", (experiment_id,))
+        self.conn.commit()
+
+    def save_xrd_points(self, experiment_id: int, two_theta, intensity) -> None:
+        rows = [(experiment_id, i, float(x), float(y))
+                for i, (x, y) in enumerate(zip(two_theta, intensity))]
+        self.conn.executemany(
+            "INSERT INTO xrd_point (experiment_id, idx, two_theta, intensity) VALUES (?, ?, ?, ?)", rows)
+        self.conn.commit()
+
+    def load_xrd_points(self, experiment_id: int) -> pd.DataFrame:
+        return pd.read_sql_query(
+            "SELECT two_theta, intensity FROM xrd_point WHERE experiment_id = ? ORDER BY idx, two_theta",
+            self.conn, params=[experiment_id])
+
+    _XRD_PEAK_COLS = ("two_theta", "d_spacing", "assignment", "intensity", "rel_intensity", "fwhm_deg",
+                      "area", "crystallite_nm", "phase", "hkl", "fit", "wavelength_a")
+
+    def save_xrd_peaks(self, experiment_id: int, peaks: List[Dict[str, Any]]) -> None:
+        """Replace this experiment's peaks. Each dict holds the _XRD_PEAK_COLS keys."""
+        self.conn.execute("DELETE FROM xrd_peak WHERE experiment_id = ?", (experiment_id,))
+        cols = self._XRD_PEAK_COLS
+        self.conn.executemany(
+            f"INSERT INTO xrd_peak (experiment_id, {', '.join(cols)}) VALUES (?{', ?' * len(cols)})",
+            [(experiment_id, *(p.get(c) for c in cols)) for p in peaks])
+        self.conn.commit()
+
+    def load_xrd_peaks(self, experiment_id: int) -> pd.DataFrame:
+        return pd.read_sql_query(
+            f"SELECT {', '.join(self._XRD_PEAK_COLS)} FROM xrd_peak WHERE experiment_id = ? ORDER BY two_theta",
+            self.conn, params=[experiment_id])
+
+    def list_xrd_experiments(self, project_id: int, batch_name: Optional[str] = None) -> pd.DataFrame:
+        query = (
+            "SELECT e.id AS experiment_id, s.name AS sample, e.batch_name, e.source_folder, "
+            "e.replicate_number, e.is_representative "
+            "FROM experiment e JOIN sample s ON s.id = e.sample_id "
+            "WHERE e.project_id = ? AND e.technique = 'xrd'"
+        )
+        params: List[Any] = [project_id]
+        if batch_name is not None:
+            query += " AND e.batch_name = ?"
+            params.append(batch_name)
+        return pd.read_sql_query(query + " ORDER BY e.id", self.conn, params=params)
+
+    # =====================================================
     # CV — curated-Excel scan-rate sweeps, technique='cv'.
     # =====================================================
 

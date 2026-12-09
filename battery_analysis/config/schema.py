@@ -897,6 +897,95 @@ class FTIRTechniqueConfig(BaseModel):
 
 
 # =========================================================
+# XRD — raw diffractometer files, any format (see analysis/xrd/reader.py).
+# One file per sample, named <sample>-<number> like every other technique.
+# =========================================================
+
+class XRDPlotDefaults(AxisStyleConfig):
+    xlabel: str = "2θ (°)"
+    ylabel: str = "Intensity (a.u.)"
+    # Patterns stacked bottom-to-top in the order of `samples:` (or file order),
+    # each normalised to its strongest peak and shifted up by `offset`.
+    normalise: bool = True
+    offset: float = 1.25
+    subtract_background: bool = False   # plot the background-free pattern instead of the raw one
+    hide_yaxis: bool = True
+    label_samples: bool = True          # sample name above each pattern instead of a legend
+    show_references: bool = True        # reference stick patterns in a panel underneath
+    mark_peaks: bool = True             # small marker on each assigned peak, coloured by phase
+    save: Optional[str] = None
+
+
+class XRDRefPeak(BaseModel):
+    """One reference reflection. Give two_theta for the wavelength you measure
+    with, or d_A (d-spacing in Å) and LIBs converts it with the batch wavelength."""
+    two_theta: Optional[float] = None
+    d_A: Optional[float] = None
+    hkl: str = ""
+    intensity: float = 100.0
+
+
+class XRDReference(BaseModel):
+    """A reference phase, e.g. from a PDF/ICDD card or a COD/Materials Project
+    pattern. Either list `peaks:` inline or point `file:` at a text/csv file
+    (relative to Data/) whose columns are 2θ, intensity and optionally hkl."""
+    name: str
+    color: Optional[str] = None
+    peaks: List[XRDRefPeak] = Field(default_factory=list)
+    file: Optional[str] = None
+    min_intensity: float = 1.0       # drop reference lines weaker than this (% of strongest)
+
+
+class XRDBatchConfig(BaseModel):
+    # Raw folder for this batch, e.g. "XRD/Batch1". Every file in it is read.
+    data_subfolder: str
+
+    # Wavelength: wavelength_A wins, then the value the raw file states, then the anode.
+    anode: str = "Cu"
+    wavelength_A: Optional[float] = None
+
+    two_theta_range: Optional[Tuple[float, float]] = None   # e.g. [10, 80]; null = whole scan
+    smoothing_window: int = 7          # points (Savitzky–Golay); 0 = no smoothing
+    background: str = "snip"           # "snip" | "none"
+    background_width_deg: float = 3.0  # humps broader than this (in 2θ) count as background
+    min_prominence: float = 0.03       # a peak must rise 3 % of the strongest peak above its surroundings
+    min_snr: float = 5.0               # ...and rise this many times the noise (stops noise counting as peaks)
+    min_distance_deg: float = 0.2      # peaks closer than this are one peak
+    max_peaks: int = 40
+    fit_peaks: bool = True             # pseudo-Voigt fit of each peak (off = half-height width only)
+
+    # Scherrer: τ = K λ / (β cos θ). instrument_fwhm_deg is the FWHM of a
+    # standard (LaB6, Si) on the same instrument; leave 0 if you don't have one.
+    scherrer_k: float = 0.9
+    instrument_fwhm_deg: float = 0.0
+
+    references: List[XRDReference] = Field(default_factory=list)
+    match_tolerance_deg: float = 0.2
+
+    # Raw file-name prefix -> sample name, for this batch only (config.yaml
+    # aliases apply too).
+    sample_names: Dict[str, str] = Field(default_factory=dict)
+    # Plot order / which samples to show; empty = every sample found.
+    samples: List[str] = Field(default_factory=list)
+    # Extra figures, one per entry, e.g. [[SampleA, SampleB], [SampleC]].
+    # Empty -> one figure with every sample stacked.
+    figures: List[List[str]] = Field(default_factory=list)
+    plot: XRDPlotDefaults = Field(default_factory=XRDPlotDefaults)
+    # One figure per sample showing raw data, background and fitted peaks —
+    # for checking the peak settings above.
+    diagnostic_plots: bool = True
+
+
+class XRDTechniqueConfig(BaseModel):
+    """One xrd.yaml, several batches — one per measurement session/folder."""
+    batches: Dict[str, XRDBatchConfig]
+    default_batch: Optional[str] = None
+
+    def get_batch(self, name: Optional[str] = None) -> XRDBatchConfig:
+        return _resolve_batch(self.batches, self.default_batch, name, "xrd.yaml")
+
+
+# =========================================================
 # CV — curated-Excel cyclic voltammetry, one sheet per cell, scan-rate
 # indexed columns (Ref1/0.1, Ref2/0.2, ...). No raw-file import step,
 # same reasoning as FTIR.

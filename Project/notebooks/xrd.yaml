@@ -1,0 +1,87 @@
+# =========================================================
+# XRD — all batches in one file
+# =========================================================
+# Put the diffractometer's files in Data/XRD/<batch>/, one file per sample,
+# named <sample>-<number> (e.g. SampleA-1.xy). Every folder under Data/XRD/
+# becomes a batch by itself (auto_discover below) — nothing to type here
+# unless you want to change a setting.
+#
+# Any file format: LIBs works out the format from the file itself.
+#   Panalytical .xrdml   Bruker .brml / .uxd   Rigaku .ras
+#   .xy .csv .txt .dat .asc (two or more number columns, any header)
+#   Excel .xlsx (first sheet, first two number columns)
+# Bruker binary .raw is the exception: export it from DIFFRAC.EVA as .xy.
+#
+# What you get, per batch:
+#   Figures/XRD/<batch>/XRD_all_<batch>.svg     patterns stacked, reference sticks underneath
+#   Figures/XRD/check/<batch>/XRD_check_*.svg    raw data + background + found peaks, per sample
+#   exports/XRD/XRD_peaks_<batch>.csv            every peak: 2θ, d, FWHM, crystallite size, phase
+#
+# If too many small peaks are found, raise min_prominence (0.03 -> 0.05).
+# If real peaks are missed, lower it, or lower smoothing_window.
+
+auto_discover:
+  subfolder: XRD
+  defaults:
+    anode: Cu                  # Cu | Co | Mo | Fe | Cr | Ag; or set wavelength_A
+    # Reference phases, matched to peaks within match_tolerance_deg.
+    # List peaks by d-spacing (d_A, works for any wavelength) or by two_theta,
+    # or give file: (relative to Data/) with columns 2θ, intensity, hkl —
+    # e.g. a pattern exported from ICDD, COD or Materials Project.
+    references: []
+    # references:
+    #   - name: Cu
+    #     peaks:
+    #       - {d_A: 2.0871, hkl: "111", intensity: 100}
+    #       - {d_A: 1.8075, hkl: "200", intensity: 46}
+    #       - {d_A: 1.2781, hkl: "220", intensity: 20}
+    #       - {d_A: 1.0900, hkl: "311", intensity: 17}
+    #   - name: Li
+    #     peaks:
+    #       - {d_A: 2.4810, hkl: "110", intensity: 100}
+    #       - {d_A: 1.7544, hkl: "200", intensity: 14}
+    #       - {d_A: 1.4324, hkl: "211", intensity: 26}
+    #   - name: MyPhase
+    #     file: References/XRD/MyPhase.csv
+
+default_batch: null
+
+batches: {}
+
+# TEMPLATE — every setting of one batch, with its default. Only write the
+# ones you want to change; a batch listed here replaces the auto-discovered
+# one of the same name (copy the references: too).
+#
+#   Batch1:
+#     data_subfolder: XRD/Batch1
+#     anode: Cu
+#     wavelength_A: null             # e.g. 1.5406; wins over anode and the file
+#     two_theta_range: null          # e.g. [10, 80]
+#     smoothing_window: 7            # points; 0 = off
+#     background: snip               # snip | none
+#     background_width_deg: 3.0      # humps broader than this are background
+#     min_prominence: 0.03           # fraction of the strongest peak
+#     min_snr: 5.0                   # times the noise; raise if noise is found as peaks
+#     min_distance_deg: 0.2
+#     max_peaks: 40
+#     fit_peaks: true                # pseudo-Voigt fit of each peak
+#     scherrer_k: 0.9
+#     instrument_fwhm_deg: 0.0       # FWHM of LaB6/Si on your instrument
+#     match_tolerance_deg: 0.2
+#     references: []
+#     sample_names: {}               # file-name start -> sample name
+#     samples: []                    # plot order bottom -> top; empty = all
+#     figures: []                    # e.g. [[SampleA, SampleB], [SampleC]]
+#     diagnostic_plots: true
+#     plot:
+#       figsize: medium              # small | medium | large | huge
+#       normalise: true
+#       offset: 1.25
+#       subtract_background: false
+#       hide_yaxis: true
+#       label_samples: true
+#       show_references: true
+#       mark_peaks: true
+#       xlim: null                   # e.g. [10, 80]
+#       xtick_step: null
+#       save: null
