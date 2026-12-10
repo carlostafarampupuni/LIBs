@@ -95,7 +95,9 @@ Every figure uses these names and colours. **The first sample is the reference**
 
 ### Step 3: Only for some techniques, add one setting
 
-Most techniques need nothing more. Two do:
+Most techniques need nothing more. Three do:
+
+- **EIS needs the order of the measurements.** In `notebooks/eis.yaml`, give the batch a `sheet_order` and `sheet_names` (for example 0 h, 6 h, 12 h), and a `filename_mapping` when the file names follow no shared pattern. Without them LIBs finds the files but can't place them, and stops with a message saying so.
 
 - **GCD needs the current density.** The easiest way is to put it in the folder name: `Data/GCD/GCD1.0/` means 1.0 mA cm⁻², and `GCD0.5` means 0.5 mA cm⁻². Without it, LIBs still draws voltage against time but can't calculate capacity or CE.
 - **ESPEC files need the active mass of each channel**, because the files don't record it. See `notebooks/cycle.yaml`, section "ESPEC".

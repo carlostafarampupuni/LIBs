@@ -19,11 +19,13 @@ dependencies = [
 eis-fitting = ["impedance"]   # equivalent-circuit fitting
 neware = ["NewareNDA"]        # read NEWARE .ndax/.nda directly
 notebooks = ["jupyterlab", "ipywidgets"]
-drt-pydrttools = ["pyDRTtools", "cvxopt"]   # optional second DRT method
+drt-pydrttools = ["pyDRTtools", "cvxopt", "scikit-learn", "PyQt5"]   # the default DRT engine (pyDRTtools imports sklearn and PyQt5 itself)
 fast-excel = ["python-calamine"]           # faster reading of large Excel exports
 doe = ["pyDOE3", "statsmodels"]   # design of experiments
 datasets = ["pyarrow", "requests", "tqdm"]   # large public datasets (Parquet store)
-all = ["impedance", "NewareNDA", "jupyterlab", "ipywidgets", "pyDOE3", "statsmodels", "pyarrow", "requests", "tqdm", "python-calamine"]
+dev = ["pytest"]
+all = ["impedance", "NewareNDA", "jupyterlab", "ipywidgets", "pyDOE3", "statsmodels", "pyarrow", "requests", "tqdm", "python-calamine",
+       "pyDRTtools", "cvxopt", "scikit-learn", "PyQt5"]   # DRT engine included: double-click install must give working DRT
 
 [project.scripts]
 libs = "battery_analysis.cli:main"

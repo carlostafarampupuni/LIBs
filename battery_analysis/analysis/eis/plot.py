@@ -18,7 +18,7 @@ from battery_analysis.plotting.style import (
     apply_style, fig_sizes, legend_style, compute_ticks, finish_figure,
     EIS_LINE, PARAM_LINE, EIS_SCATTER, SAVE_DPI, shorten_label, figures_dir,
 )
-from .fitting import smooth_nyquist_data, _fix_sign_convention, model_curve
+from .fitting import smooth_nyquist_data, _fix_sign_convention, model_curve, extraction_ylabel
 
 apply_style()
 
@@ -195,7 +195,7 @@ def plot_param_evolution(config, eis_cfg, repo, project_id: int, param: str, yla
                    edgecolors="#ffffff", lw=0.5, label=sample, zorder=z + 0.1)
 
     ax.set_xlabel("Measurement stage")
-    ax.set_ylabel(ylabel)
+    ax.set_ylabel(extraction_ylabel(eis_cfg.fitting, param, ylabel))
     ax.set_xticks(range(1, len(stage_labels) + 1))
     ax.set_xticklabels([shorten_label(l) for l in stage_labels], rotation=45, ha="right", fontsize=6.5)
     if yscale: ax.set_yscale(yscale)

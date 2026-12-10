@@ -130,6 +130,14 @@ def import_eis(config: ProjectConfig, eis_cfg, repo: ProjectRepository, project_
                 total += 1
 
     if total == 0:
+        n_files = sum(1 for f in eis_root.rglob("*") if f.is_file() and is_eis_file(f))
+        if n_files:
+            # Files were there but every one was skipped: that is a failure, not "ok".
+            raise ValueError(
+                f"{batch_name}: found {n_files} EIS file(s) but imported none. Each file needs a "
+                f"measurement stage: add sheet_order and sheet_names for {batch_name} in eis.yaml "
+                f"(and filename_mapping when the file names follow no shared pattern)."
+            )
         print("⚠️  No EIS data matched the requested cycles. Nothing imported.")
     else:
         print(f"✅  Imported {total} EIS measurement(s) into the database.")

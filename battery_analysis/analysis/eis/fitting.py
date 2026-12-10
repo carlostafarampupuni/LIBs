@@ -84,13 +84,45 @@ def smooth_nyquist_data(Z_exp, freqs, smoothing_factor=0.1):
     )
 
 
-def extract_impedance_at_freq(freqs, Z_exp, target_freq):
+# A target frequency counts as measured when it lies inside the spectrum's
+# range, allowing 1 % for rounding in the instrument's frequency list.
+_FREQ_RANGE_TOLERANCE = 0.01
+
+
+def extract_impedance_at_freq(freqs, Z_exp, target_freq, *, allow_extrapolation: bool = False):
+    """Z' at target_freq, interpolated linearly between the measured points.
+
+    Outside the measured frequency range the answer would be a guess from a
+    straight line, so it is NaN unless allow_extrapolation=True."""
+    freqs = np.asarray(freqs, dtype=float)
+    f_lo, f_hi = np.nanmin(freqs), np.nanmax(freqs)
+    inside = f_lo * (1 - _FREQ_RANGE_TOLERANCE) <= target_freq <= f_hi * (1 + _FREQ_RANGE_TOLERANCE)
+    if not inside and not allow_extrapolation:
+        return float("nan")
     sort_idx = np.argsort(freqs)
     interp_func = interp1d(
-        freqs[sort_idx], Z_exp.real[sort_idx],
+        freqs[sort_idx], np.asarray(Z_exp).real[sort_idx],
         kind="linear", fill_value="extrapolate",
     )
-    return interp_func(target_freq)
+    return float(interp_func(np.clip(target_freq, f_lo, f_hi) if inside else target_freq))
+
+
+def extraction_ylabel(fit_cfg, param: str, ylabel: str) -> str:
+    """With frequency extraction, a parameter is Z' read at one frequency: a
+    cumulative value (it includes Rs and every arc at higher frequency), not
+    the resistance of one process. The axis label says so."""
+    f = (fit_cfg.freq_extraction or {}).get(param)
+    if fit_cfg.use_model or not fit_cfg.extract_at_freq or f is None:
+        return ylabel
+    return f"{ylabel}\n(Z\u2032 at {format_freq(f)})"
+
+
+def format_freq(f: float) -> str:
+    """10000 -> '10 kHz', 0.1 -> '0.1 Hz'."""
+    for scale, unit in ((1e6, "MHz"), (1e3, "kHz")):
+        if f >= scale:
+            return f"{f / scale:g} {unit}"
+    return f"{f:g} Hz"
 
 
 def _fix_sign_convention(zimag):
@@ -315,6 +347,7 @@ def fit_measurement(
     f_min: Optional[float] = None,
     f_max: Optional[float] = None,
     initial_guess: Optional[Dict[str, float]] = None,
+    label: Optional[str] = None,
 ) -> Optional[EISFitResult]:
     """Fit (or frequency-extract) one spectrum with one named circuit (no 'auto' here — see run_fit)."""
     freqs, Z = _prepare(measurement)
@@ -323,11 +356,19 @@ def fit_measurement(
 
     if not use_model and extract_at_freq:
         params: Dict[str, float] = {}
+        outside = []
         for p_name, t_freq in (freq_extraction or {}).items():
             try:
-                params[p_name] = float(extract_impedance_at_freq(freqs, Z, t_freq))
+                params[p_name] = extract_impedance_at_freq(freqs, Z, t_freq)
             except Exception:
                 params[p_name] = float("nan")
+            if np.isnan(params[p_name]):
+                outside.append(f"{p_name} at {format_freq(t_freq)}")
+        if outside:
+            where = label or (measurement.source_file.name if measurement.source_file else measurement.sheet_name)
+            print(f"⚠️  {where}: measured {format_freq(freqs.min())} to {format_freq(freqs.max())}, "
+                  f"so {', '.join(outside)} left empty (not extrapolated). "
+                  f"Measure to lower frequency, or change freq_extraction in eis.yaml.")
         return EISFitResult(measurement, circuit_key, params, method="freq_extraction")
 
     if use_model:
@@ -418,6 +459,7 @@ def run_fit(config, eis_cfg, repo, project_id: int, batch_name: str | None = Non
             extract_at_freq=fit_cfg.extract_at_freq, freq_extraction=fit_cfg.freq_extraction,
             inductance=fit_cfg.inductance, f_min=fit_cfg.f_min, f_max=fit_cfg.f_max,
             initial_guess=fit_cfg.initial_guess,
+            label=f"{row['source_folder']} / {row['sheet_name']}",
         )
         if result is not None:
             repo.save_eis_fit_result(row["measurement_id"], result.circuit_key, result.params, result.method)

@@ -179,7 +179,10 @@ def _render_contour(G, tau, y_tick_positions, y_tick_labels, config, *,
     ax.patch.set_alpha(0)
 
     x = np.log10(tau)
-    cp = ax.pcolormesh(x, y, G, cmap="jet", vmin=vmin, vmax=vmax, shading="gouraud")
+    # rasterized: only the colour map is stored as an image inside the SVG; axes,
+    # text and colour bar stay vector. Gouraud shading as vectors made 80-100 MB files.
+    cp = ax.pcolormesh(x, y, G, cmap="jet", vmin=vmin, vmax=vmax, shading="gouraud",
+                       rasterized=True)
 
     if colorbar:
         cb = plt.colorbar(cp, ax=ax, pad=0.02, aspect=20)
