@@ -2,7 +2,7 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24182613.svg)](https://doi.org/10.5281/zenodo.24182613)
 
-Put the raw files from your cycler or potentiostat in a folder, double-click **Run LIBs**, and get publication-ready figures, a table of numbers and written findings. You don't need to open Python or a notebook.
+Put the raw files from your cycler or potentiostat in a folder, run one command, and get publication-ready figures, a table of numbers and written findings. You don't need to write Python or open a notebook.
 
 LIBs handles one coin cell or hundreds. It ingested the 199-cell Empa dataset (about 100 million data points) in about 11 seconds on an Apple M2 laptop.
 
@@ -22,17 +22,17 @@ LIBs handles one coin cell or hundreds. It ingested the 199-cell Empa dataset (a
 
 **Step 2: Download LIBs.** On this GitHub page, click **Code → Download ZIP** and unzip it. Move the `LIBs` folder somewhere you keep your research, for example Documents.
 
-**Step 3: Double-click the installer** in the `LIBs` folder:
+**Step 3: Install LIBs.** Open Terminal (Mac) or PowerShell (Windows) in the `LIBs` folder and run these once:
 
-| Mac | Windows |
-|---|---|
-| `Install LIBs (Mac).command` | `Install LIBs (Windows).bat` |
+| | Mac | Windows |
+|---|---|---|
+| Make an environment | `python3 -m venv .venv` | `python -m venv .venv` |
+| Turn it on | `source .venv/bin/activate` | `.venv\Scripts\Activate.ps1` |
+| Install LIBs | `pip install -e ".[all]"` | `pip install -e ".[all]"` |
 
-A window opens and installs everything LIBs needs (a few minutes, about 1.5 GB). When it says **"LIBs is installed"**, you're done.
+This takes a few minutes and about 1.5 GB. `(.venv)` at the start of the line means LIBs is on; turn it on again in every new terminal.
 
-> **Mac says the file "cannot be opened"?** Right-click the file, choose **Open**, then **Open** again. You only need to do this the first time.
->
-> **Windows shows "Windows protected your PC"?** Click **More info → Run anyway**.
+> **PowerShell says running scripts is disabled?** Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, then try again.
 
 ---
 
@@ -42,8 +42,6 @@ Everything happens inside the `Project` folder. It's an example study you can fi
 
 ```
 LIBs/
-├── Run LIBs (Mac).command       ← double-click to analyse
-├── Run LIBs (Windows).bat
 └── Project/
     ├── Data/        ← 1. your raw files go here
     ├── notebooks/   ← 2. settings files (config.yaml, gcd.yaml, ...)
@@ -104,13 +102,15 @@ Most techniques need nothing more. Three do:
 
 Optional for XRD: to label peaks with phases (Cu (111), Li (110), ...), list reference phases under `references:` in `notebooks/xrd.yaml`. Without them, LIBs still finds every peak and gives its position, d-spacing, width and crystallite size.
 
-### Step 4: Double-click Run LIBs
+### Step 4: Run LIBs
 
-| Mac | Windows |
-|---|---|
-| `Run LIBs (Mac).command` | `Run LIBs (Windows).bat` |
+With LIBs turned on (section 1), run:
 
-LIBs finds every batch in `Data/`, analyses it and opens the `Figures` folder when it's done. If you have more than one project, it asks which one.
+```bash
+libs run Project --open
+```
+
+LIBs finds every batch in `Data/`, analyses it and opens the `Figures` folder when it's done. `libs check Project` first shows what it found, without writing anything.
 
 If one batch has a problem, LIBs says which file and why, skips it, and finishes the rest.
 
@@ -137,13 +137,13 @@ Each technique has its own settings file in `notebooks/` (`gcd.yaml`, `cycle.yam
 - **Don't draw a figure:** put `#` in front of every line of its block.
 - **Figure size:** `figsize: small`, `medium` or `large`.
 
-Then double-click **Run LIBs** again. Running again is safe: LIBs replaces the old figures and numbers.
+Then run `libs run Project` again. Running again is safe: LIBs replaces the old figures and numbers.
 
 ---
 
 ## 5. Start a new study
 
-Each study gets its own project folder, with its own data, settings and results. To start one, copy the `Project` folder, rename it (for example `LMR_cathode`), and empty its `Data/` folder. **Run LIBs** will then ask which project to analyse.
+Each study gets its own project folder, with its own data, settings and results. To start one, run `libs new LMR_cathode`; it makes an empty project from the template. Then analyse it with `libs run LMR_cathode`.
 
 ---
 
@@ -195,12 +195,9 @@ Without `--spec`, every numeric column gets the batch check only. To check the c
 
 ---
 
-## 7. The terminal, for those who prefer it
+## 7. All commands
 
-Everything the double-click files do is also one command. Open Terminal (Mac) or PowerShell (Windows) in the `LIBs` folder and turn on LIBs first:
-
-- **Mac:** `source .venv/bin/activate`
-- **Windows:** `.venv\Scripts\Activate.ps1`
+Run these in the `LIBs` folder with LIBs turned on (section 1).
 
 | Command | What it does |
 |---|---|
@@ -233,7 +230,7 @@ Every technique also has a notebook in `Project/notebooks/` (`gcd.ipynb`, `eis.i
 | What you see | What to do |
 |---|---|
 | "Python is not installed" | Install Python (section 1). On Windows, tick "Add python.exe to PATH". |
-| "LIBs is not installed yet" | Double-click the Install file first. |
+| "libs: command not found" | Turn LIBs on first (section 1), or install it if you haven't. |
 | "skipped …: no files in Data/…" | That batch's folder is empty. This is normal for the example batches. |
 | A cell is "skipped" with a reason | Read the reason: it names the file and what was missing. |
 | A legend shows a file name, not your sample name | Add the start of that file name to the sample's `aliases:` in `config.yaml`. |
