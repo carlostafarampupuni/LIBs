@@ -288,6 +288,12 @@ class Project:
     def close(self) -> None:
         self.repo.close()
 
+    def model(self, only=None) -> dict:
+        """PyBaMM models described in notebooks/model.yaml (needs the `modelling` extra).
+        only: any of "anode", "rate", "plating"."""
+        from battery_analysis.modelling.run import run_project
+        return run_project(self.project_dir, only)
+
     def use(self, technique: str, filename: str) -> "Project":
         """
         Load and validate one technique's own YAML file (e.g. "eis.yaml"),

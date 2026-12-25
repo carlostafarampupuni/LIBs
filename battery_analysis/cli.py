@@ -6,6 +6,7 @@
     libs new    NAME                 start a new project from the template
     libs public list|download|ingest|figures [NAMES ...]
     libs iqc    FILE [--spec iqc.yaml]   incoming inspection of a batch of cells
+    libs model  [PROJECT]            PyBaMM models fitted to the project's data
     libs labbook ...                 the lab book (same commands as `labbook`)
 
 PROJECT is a project folder (the one with Data/ and notebooks/). It
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -148,6 +150,9 @@ def cmd_run(a) -> None:
 def cmd_new(a) -> None:
     template = _template_dir()
     target = Path(a.name).expanduser().resolve()
+    study = None
+    if a.study:
+        study, target = target, target / "Results"
     if target.exists():
         sys.exit(f"{target} already exists. Choose another name.")
 
@@ -163,6 +168,15 @@ def cmd_new(a) -> None:
         return drop & set(names)
 
     shutil.copytree(template, target, ignore=skip)
+    if study:
+        for d in ("Figures", "Manuscript", "Presentation", "References"):
+            (study / d).mkdir(exist_ok=True)
+        shutil.rmtree(target / "Figures", ignore_errors=True)   # figures live beside Results/
+        cfg = target / "notebooks" / "config.yaml"
+        text, n = re.subn(r"(?m)^(\s*figures_root:\s*).*$", r"\g<1>../Figures", cfg.read_text(encoding="utf-8"))
+        if not n:
+            text = text.replace("paths:\n", "paths:\n  figures_root: ../Figures\n")
+        cfg.write_text(text, encoding="utf-8")
     print(f"New project: {target}")
     print("Next: put raw files in its Data/ folder, name your samples in notebooks/config.yaml,")
     print(f"then run:  libs run \"{target.name}\"")
@@ -249,6 +263,23 @@ def cmd_iqc(a) -> None:
         _open(out)
 
 
+def cmd_model(a) -> None:
+    try:
+        import pybamm  # noqa: F401
+    except ImportError:
+        sys.exit('Modelling needs PyBaMM. Install it once with:  pip install -e ".[modelling]"')
+    from battery_analysis.modelling.run import run_project
+
+    project_dir = _project_dir(a.project)
+    print(f"Project: {project_dir}")
+    out = run_project(project_dir, a.only)
+    print("\nDone.")
+    for name, path in out.items():
+        print(f"  {name}: {path}")
+    if a.open:
+        _open(out["figures"])
+
+
 def cmd_labbook(a, rest: list[str]) -> None:
     from battery_analysis.labbook.cli import main as labbook_main
 
@@ -271,7 +302,7 @@ def main(argv=None) -> None:
 
     ap = argparse.ArgumentParser(
         prog="libs",
-        description=f"{APP_NAME}: raw battery files in, figures and numbers out.")
+        description=f"{APP_NAME}: raw battery files in, figures, numbers and models out.")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("check", help="show what would run; writes nothing")
@@ -288,6 +319,8 @@ def main(argv=None) -> None:
 
     p = sub.add_parser("new", help="start a new project from the template")
     p.add_argument("name")
+    p.add_argument("--study", action="store_true",
+                   help="Figures, Manuscript, Presentation, References and Results/")
     p.set_defaults(fn=cmd_new)
 
     p = sub.add_parser("public", help="public datasets: list, download, ingest, figures")
@@ -305,6 +338,12 @@ def main(argv=None) -> None:
     p.add_argument("--out", help="folder for the report (default: next to the file)")
     p.add_argument("--open", action="store_true", help="open the report folder when done")
     p.set_defaults(fn=cmd_iqc)
+
+    p = sub.add_parser("model", help="PyBaMM models fitted to the project's data (notebooks/model.yaml)")
+    p.add_argument("project", nargs="?")
+    p.add_argument("--only", nargs="+", choices=["anode", "rate", "plating"])
+    p.add_argument("--open", action="store_true", help="open the model figures folder when done")
+    p.set_defaults(fn=cmd_model)
 
     p = sub.add_parser("labbook", help="lab book: list, new, calc, report, templates")
     p.add_argument("--project")
