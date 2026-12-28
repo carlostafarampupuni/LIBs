@@ -62,7 +62,7 @@ Project/Data/GCD/Batch1/SampleB-1.ndax
 | Technique | Folder | Files LIBs reads |
 |---|---|---|
 | GCD / CE (plating and stripping) | `Data/GCD/<batch>/` | NEWARE `.ndax`, `.nda`, `.xlsx`, `.csv`; WonATech ZIVE `.csv` |
-| Long cycling, dQ/dV | `Data/Cycle/<batch>/` | WonATech `_Capacity.csv` + `_Cycle.csv`; ESPEC `_All.csv` |
+| Long cycling, dQ/dV | `Data/Cycle/<batch>/` | WonATech raw `.wrd` (cycling only, no export needed) or `_Capacity.csv` + `_Cycle.csv`; ESPEC `_All.csv` |
 | Rate capability | `Data/Rate/<batch>/` | the same as Cycle |
 | EIS (and DRT) | `Data/EIS/<batch>/<sample>/` | IVIUM `.txt`; BioLogic `.mpt` |
 | XPS | `Data/XPS/<batch>/` | Avantage workbooks or 2-column text files |
@@ -98,6 +98,7 @@ Most techniques need nothing more. Three do:
 - **EIS needs the order of the measurements.** In `notebooks/eis.yaml`, give the batch a `sheet_order` and `sheet_names` (for example 0 h, 6 h, 12 h), and a `filename_mapping` when the file names follow no shared pattern. Without them LIBs finds the files but can't place them, and stops with a message saying so.
 
 - **GCD needs the current density.** The easiest way is to put it in the folder name: `Data/GCD/GCD1.0/` means 1.0 mA cm⁻², and `GCD0.5` means 0.5 mA cm⁻². Without it, LIBs still draws voltage against time but can't calculate capacity or CE.
+- **WonATech `.wrd` files hold the weight typed into the cycler.** LIBs uses it and prints it: check that it is the active mass, or set `active_mass_g` in `notebooks/cycle.yaml`. `project.plot_cycle_cc_cv()` shows how much capacity goes in during CC and during the CV hold.
 - **ESPEC files need the active mass of each channel**, because the files don't record it. See `notebooks/cycle.yaml`, section "ESPEC".
 
 Optional for XRD: to label peaks with phases (Cu (111), Li (110), ...), list reference phases under `references:` in `notebooks/xrd.yaml`. Without them, LIBs still finds every peak and gives its position, d-spacing, width and crystallite size.

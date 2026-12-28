@@ -294,6 +294,12 @@ class Project:
         from battery_analysis.modelling.run import run_project
         return run_project(self.project_dir, only)
 
+    def pybamm(self, filename: str = "pybamm.yaml"):
+        """PyBaMM model of one electrode against your data, set up in notebooks/pybamm.yaml
+        (used by pybamm.ipynb) — see modelling/study.py."""
+        from battery_analysis.modelling.study import PybammStudy
+        return PybammStudy(self, filename)
+
     def use(self, technique: str, filename: str) -> "Project":
         """
         Load and validate one technique's own YAML file (e.g. "eis.yaml"),
@@ -485,6 +491,12 @@ class Project:
         cycle_cfg = self._batch("cycle", batch)
         run_plot(self.config, cycle_cfg, self.repo, self.project_id,
                   batch_name=self.batch_name("cycle"))
+
+    def plot_cycle_cc_cv(self, cycle: int = 3, batch: Optional[str] = None):
+        """Capacity taken up at constant current vs in the voltage hold (WonATech .wrd batches)."""
+        from battery_analysis.analysis.cycle.cccv import run_cc_cv
+        cycle_cfg = self._batch("cycle", batch)
+        return run_cc_cv(self.config, cycle_cfg, batch_name=self.batch_name("cycle"), cycle=cycle)
 
     def import_cycle_profiles(self, batch: Optional[str] = None) -> int:
         """

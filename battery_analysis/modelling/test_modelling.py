@@ -47,6 +47,17 @@ def test_halfcell_fit_recovers_known_resistance():
     assert 40 < f.r_series_ohm < 160, f.r_series_ohm          # within a factor of 2 of the true 80 Ω
 
 
+def test_fit_speeds_recovers_known_speeds():
+    """Known answer: data made with reaction x4 and diffusion x2 must give those numbers back."""
+    from battery_analysis.modelling.electrode import fit_speeds
+    c = np.array([0.2, 0.5, 1, 2, 5])
+
+    def fake(reaction, diffusion):
+        return 100 * np.exp(-c / (10 * diffusion) - 0.3 * np.sqrt(c) / reaction)
+    f = fit_speeds(fake, fake(4, 2))
+    assert math.isclose(f["reaction"], 4, rel_tol=0.05) and math.isclose(f["diffusion"], 2, rel_tol=0.05), f
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

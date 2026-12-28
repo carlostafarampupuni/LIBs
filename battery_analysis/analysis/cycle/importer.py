@@ -48,6 +48,8 @@ def import_cycle(config: ProjectConfig, cycle_cfg, repo: ProjectRepository, proj
     batch_name = data_dir.name
 
     discovered = discover_cycling_files(data_dir)
+    if _is_wrd_batch(data_dir, discovered, cycle_cfg):
+        return _import_cycle_wrd(config, cycle_cfg, repo, project_id, data_dir)
     if not discovered:
         print(f"⚠️  No *_Capacity.csv files found under {data_dir}")
         return 0
@@ -95,6 +97,61 @@ def import_cycle(config: ProjectConfig, cycle_cfg, repo: ProjectRepository, proj
         print("⚠️  No cycle data imported.")
     else:
         print(f"✅  Imported {total} cycle point(s) into the database.")
+    return total
+
+
+def _is_wrd_batch(data_dir, discovered, cycle_cfg) -> bool:
+    return bool(cycle_cfg.wrd_files) or (not discovered and any(data_dir.glob("*.wrd")))
+
+
+def _import_cycle_wrd(config: ProjectConfig, cycle_cfg, repo: ProjectRepository, project_id: int, data_dir) -> int:
+    """WonATech raw .wrd files: same experiment/cycle_point rows as the CSV exports."""
+    from battery_analysis.analysis.cycling_common.wonatech_wrd import find_wrd_cells
+
+    cells, total = find_wrd_cells(data_dir, cycle_cfg.wrd_files), 0
+    names = list(dict.fromkeys(c["sample"] for c in cells))
+    for c in cells:
+        name = c["sample"]
+        o, cell = config.sample_override(name), config.cell_metadata_for(name)
+        sample_id = repo.get_or_create_sample(
+            project_id, name, color=(o.color if o and o.color else None) or color_for(names.index(name), config.palette or None))
+        s = c["wrd"].series(name, c["mass"], cycle_cfg.electrode_type)
+        if len(s.cycle_number) == 0:
+            print(f"⚠️  {c['path'].name}: no complete cycle yet, skipping")
+            continue
+        experiment_id = repo.get_or_create_experiment(
+            project_id, sample_id, technique="cycle", source_folder=c["path"].name, batch_name=data_dir.name,
+            replicate_number=c["replicate"],
+            is_representative=(c["replicate"] == min(x["replicate"] for x in cells if x["sample"] == name)),
+            cathode=cell.cathode, anode=cell.anode, cell_type=cell.cell_type, electrolyte=cell.electrolyte,
+            additives=cell.additives, temperature_c=cell.temperature_c,
+            experiment_date=_experiment_date(config, c["path"]), notes=cell.notes)
+        repo.clear_cycle_points(experiment_id)
+        repo.save_raw_file(experiment_id, str(c["path"]))
+        repo.save_cycle_points(experiment_id, s.cycle_number, s.capacity_charge, s.capacity_discharge, s.ce_pct,
+                               100 * s.capacity_discharge / s.capacity_discharge[0])
+        total += len(s.cycle_number)
+    print(f"✅  Imported {total} cycle point(s) from {len(cells)} .wrd file(s) into the database.")
+    return total
+
+
+def _import_profiles_wrd(cycle_cfg, repo: ProjectRepository, project_id: int, data_dir, cycle_numbers) -> int:
+    from battery_analysis.analysis.cycling_common.wonatech_wrd import find_wrd_cells
+
+    experiments_df, total = repo.list_cycle_experiments(project_id, batch_name=data_dir.name), 0
+    for c in find_wrd_cells(data_dir, cycle_cfg.wrd_files):
+        rows = experiments_df[(experiments_df["source_folder"] == c["path"].name) & (experiments_df["is_representative"] == 1)]
+        if rows.empty:
+            continue
+        experiment_id = int(rows.iloc[0]["experiment_id"])
+        repo.clear_profile_points(experiment_id)
+        for n in cycle_numbers:
+            for mode in cycle_cfg.profiles.modes:
+                v, q = c["wrd"].profile(n, mode, c["mass"], cycle_cfg.electrode_type)
+                if v is not None:
+                    repo.save_profile_points(experiment_id, n, mode, v, q)
+                    total += len(v)
+    print(f"✅  Imported {total} profile point(s) into the database.")
     return total
 
 
@@ -218,6 +275,8 @@ def import_cycle_profiles(config: ProjectConfig, cycle_cfg, repo: ProjectReposit
     if not cycle_numbers:
         print("⚠️  No formation_cycles/custom_cycles set under profiles: in cycle.yaml — nothing to import.")
         return 0
+    if _is_wrd_batch(data_dir, discover_cycling_files(data_dir), cycle_cfg):
+        return _import_profiles_wrd(cycle_cfg, repo, project_id, data_dir, cycle_numbers)
     return import_profile_points(
         repo, project_id, "cycle", data_dir, cycle_numbers, pick.modes, batch_name=batch_name,
         report_cycles=pick.formation_cycles,

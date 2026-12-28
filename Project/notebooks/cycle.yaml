@@ -42,6 +42,14 @@ batches: {}
 #   Batch1:
 #     data_subfolder: Cycle/Batch1
 #
+#     # WonATech raw files (.wrd): put them in the batch folder, no export needed.
+#     # Every .wrd is read by itself; list them only to give names and the real mass.
+#     electrode_type: anode          # electrode vs Li/Na metal (charge = lithiation); cathode = default
+#     wrd_files:
+#       - {file: "#1_C5", sample: SampleA, replicate: 1, active_mass_g: 0.0032}   # file: a unique part of the name
+#       - {file: "#2_C5", sample: SampleA, replicate: 2, active_mass_g: 0.0031}   # leave the mass out = the weight typed into the cycler
+#     # In the notebook, project.plot_cycle_cc_cv(cycle=3) splits CC from the CV hold.
+#
 #     capacity_plot:
 #       figsize: medium
 #       legend_loc: "best"

@@ -3,12 +3,15 @@ Low-level raw-file IO for EIS. Nothing here knows about samples,
 experiments, or the database — just "is this an EIS file" and
 "read this file into (freq, z_real, z_imag)".
 
-Two raw formats are supported, auto-detected per file (no config
+Three raw formats are supported, auto-detected per file (no config
 needed — a batch's folder can even mix both):
 
   - This project's plain export: 3 tab-separated columns (frequency,
     Z_real, Z_imag), header on row 0, no metadata block. Filenames seen
     so far: "defaultdata_N.txt", "3.0 V.txt", etc.
+
+  - ZView "Export Data File" (.txt): a few quoted header lines, then
+    "Pt.", "Frequency", "Z'", "Z''". Z'' is already the true signed Im(Z).
 
   - BioLogic EC-Lab .mpt ASCII export: a metadata header block (its
     exact length given by a "Nb header lines : N" line near the top —
@@ -101,7 +104,7 @@ def is_eis_file(filepath) -> bool:
     try:
         with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
             first_line = f.readline()
-        if first_line.strip().lower() == "ec-lab ascii file":
+        if first_line.strip().lower() == "ec-lab ascii file" or "zview" in first_line.lower():
             return True
         header = first_line.lower()
         return ("freq" in header or "frequency" in header) and (
@@ -123,6 +126,19 @@ def load_eis_runs(filepath) -> List[Tuple[np.ndarray, np.ndarray, np.ndarray]]:
     """
     with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
         lines = f.readlines()
+
+    if lines and "zview" in lines[0].lower():
+        start = next((i for i, ln in enumerate(lines) if "Frequency" in ln and "Z'" in ln), None)
+        if start is None:
+            raise ValueError(f"{Path(filepath).name}: a ZView export without a Frequency / Z' / Z'' header line")
+        t = pd.read_csv(StringIO("".join(lines[start + 1:])), sep="\t", header=None).apply(pd.to_numeric, errors="coerce")
+        t = t.dropna(subset=[1, 2, 3])
+        # ZView can write a second Z'/Z'' pair (e.g. the fit next to the data). Only the first is
+        # used, so say so when the second holds different numbers.
+        if t.shape[1] >= 6 and not np.allclose(t[[2, 3]], t[[4, 5]], equal_nan=True):
+            print(f"⚠️  {Path(filepath).name}: holds two different Z'/Z'' pairs (data and fit, or two samples?). "
+                  "Only the first is imported: ask what the second one is.")
+        return [(t[1].to_numpy(), t[2].to_numpy(), t[3].to_numpy())]
 
     header_line_count = _biologic_header_line_count(lines)
     if header_line_count is not None:

@@ -436,6 +436,15 @@ class ESPECChannelConfig(BaseModel):
     replicate: int = 1
 
 
+class WrdFileConfig(BaseModel):
+    """One WonATech raw file (.wrd) of a Cycle batch. Leave the whole wrd_files: list out
+    and every .wrd in the folder is imported under its own file name."""
+    file: str                                 # any part of the file name that fits only this file
+    sample: str
+    replicate: int = 1
+    active_mass_g: Optional[Number] = None    # None = the weight typed into the cycler (printed, so you can check it)
+
+
 class CycleBatchConfig(BaseModel):
     # Which raw folder THIS batch targets, e.g. "Cycle/25DEG/20260717".
     data_subfolder: str
@@ -449,6 +458,13 @@ class CycleBatchConfig(BaseModel):
     profiles: ProfilePickConfig = Field(default_factory=ProfilePickConfig)
     formation_plot: ProfilePlotConfig = Field(default_factory=ProfilePlotConfig)
     profiles_plot: ProfilePlotConfig = Field(default_factory=ProfilePlotConfig)
+
+    # WonATech raw .wrd files (no export needed): used when the folder has
+    # .wrd files and no *_Capacity.csv. See cycling_common/wonatech_wrd.py.
+    wrd_files: List[WrdFileConfig] = Field(default_factory=list)
+    # "anode": an electrode vs Li (or Na) metal. Charge = lithiation, which the
+    # cycler itself calls discharge. Used for .wrd files.
+    electrode_type: str = "cathode"
 
     # Set this to import from ESPEC-format raw files instead of Wonatech
     # *_Capacity.csv/*_Cycle.csv auto-discovery — one entry per channel.

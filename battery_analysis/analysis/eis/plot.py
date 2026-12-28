@@ -133,6 +133,7 @@ def plot_nyquist_sheet(config, eis_cfg, repo, project_id: int, sheet_name: str,
     if xticks is not None: ax.set_xticks(xticks)
     if yticks is not None: ax.set_yticks(yticks)
     ax.invert_yaxis()
+    ax.yaxis.set_major_formatter(lambda v, _: f"{-v + 0:g}")      # the axis is -Z'', so show positive numbers
     ax.set_aspect("equal", adjustable="box")
     _apply_legend(ax, legend_loc, dict(legend_style))
 
@@ -285,6 +286,7 @@ def plot_all_cycles(config, eis_cfg, repo, project_id: int, *,
     ax.set_xticks(compute_ticks(xlim, step=xtick_step, n=xticks_n))
     ax.set_yticks(compute_ticks(ylim, step=ytick_step, n=yticks_n))
     ax.invert_yaxis()
+    ax.yaxis.set_major_formatter(lambda v, _: f"{-v + 0:g}")      # the axis is -Z'', so show positive numbers
     ax.set_aspect("equal", adjustable="box")
 
     leg_kw = dict(legend_style)
