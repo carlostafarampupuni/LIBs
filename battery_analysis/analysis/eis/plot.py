@@ -198,7 +198,8 @@ def plot_param_evolution(config, eis_cfg, repo, project_id: int, param: str, yla
     ax.set_xlabel("Measurement stage")
     ax.set_ylabel(extraction_ylabel(eis_cfg.fitting, param, ylabel))
     ax.set_xticks(range(1, len(stage_labels) + 1))
-    ax.set_xticklabels([shorten_label(l) for l in stage_labels], rotation=45, ha="right", fontsize=6.5)
+    ax.set_xticklabels([shorten_label(l) for l in stage_labels], fontsize=6.5,
+                       **({"rotation": 45, "ha": "right"} if len(stage_labels) > 3 else {}))   # few labels fit flat
     if yscale: ax.set_yscale(yscale)
     if xlim is not None: ax.set_xlim(xlim)
     if ylim is not None: ax.set_ylim(ylim)
@@ -274,7 +275,10 @@ def plot_all_cycles(config, eis_cfg, repo, project_id: int, *,
                 continue
 
             z = zorder_base + i * 0.1
-            legend_label = sample.name if i == 0 else "_nolegend_"
+            if len(samples_df) == 1:          # one cell: name the stages, not the cell
+                legend_label = sheet_name
+            else:
+                legend_label = sample.name if i == 0 else "_nolegend_"
             ax.plot(zreal[mask], zimag[mask], "-", color=color, **EIS_LINE, zorder=z)
             ax.scatter(zreal[mask], zimag[mask], s=25, color=color,
                        alpha=EIS_SCATTER["alpha"], label=legend_label,

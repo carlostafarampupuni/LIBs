@@ -133,3 +133,27 @@ def test_ylabel_names_the_extraction_frequency():
     assert extraction_ylabel(cfg, "Rsei", "Rsei (Ω)") == "Rsei (Ω)\n(Z′ at 1 kHz)"
     fitted = SimpleNamespace(use_model=True, extract_at_freq=False, freq_extraction={"Rsei": 1000})
     assert extraction_ylabel(fitted, "Rsei", "Rsei (Ω)") == "Rsei (Ω)"
+
+
+def test_ivium_ids_gives_every_scan_and_skips_the_empty_block(tmp_path):
+    """Same layout as a real IviumSoft file: an empty first block, mixed line endings, then the scans."""
+    from battery_analysis.analysis.eis.io import is_eis_file, ivium_scans, load_eis_runs
+
+    def block(title, method, rows, ocp=()):
+        text = f"QR=QR,2,x,{title},y\r\nMethod={method}\r\nstarttime=2026-12-02 9:00:40\r\nFrequencies.amp[1]=0.005\r\n"
+        text += f"primary_data    \r\x003         \r\n{len(rows)}        \r\n"
+        text += "".join(f"{a:.5E}  {b:.5E} {f:.5E} \r\n" for a, b, f in rows)
+        text += f"3         \r\nocpdata         \r\x003         \r\n{len(ocp)}        \r\n"
+        return text + "".join(f"{i + 1:.5E}  {v:.5E}  0.00000E+00 \r\n" for i, v in enumerate(ocp))
+
+    one, two = [(1.0, -0.5, 1e5), (20.0, -9.0, 10.0)], [(1.1, -0.6, 1e5), (22.0, -8.0, 10.0)]
+    f = tmp_path / "1st cha.ids"
+    f.write_bytes((block("Scan 1", "LinearSweep", [(0, 0, 0)] * 3) + block("Scan 1", "Impedance", one, (1.47, 1.48))
+                   + block("Scan 2", "Impedance", two, (1.46,))).encode("latin-1"))
+    assert is_eis_file(f)
+    runs = load_eis_runs(f)
+    assert len(runs) == 2
+    for run, truth in zip(runs, (one, two)):
+        assert np.allclose(np.column_stack([run[1], run[2], run[0]]), truth)
+    scans = ivium_scans(f)
+    assert [s["title"] for s in scans] == ["Scan 1", "Scan 2"] and scans[0]["ocp_v"] == 1.48

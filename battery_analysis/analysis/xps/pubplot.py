@@ -311,7 +311,7 @@ def plot_fit(o: xf.FitOutcome, fit_cfg: dict, legend: Optional[str] = None):
                              alpha=fs["fill_alpha"]) for _, c in items]
     names = ([format_label(n) if fs["pretty_labels"] else n for n, _ in items]
              if items and legend in ("inside", "both") else [])
-    _layout(ax, handles, names, pretty_region(o.region) if fs["region_label"] else None,
+    _layout(ax, handles, names, (_region_plot_cfg(fs, o).get("label") or pretty_region(o.region)) if fs["region_label"] else None,
             np.concatenate([x, x]), np.concatenate([y, env if env is not None else y]), lo, peak_h, fs)
     return fig, items
 
@@ -337,7 +337,9 @@ def save_legend(items, path_no_ext: Path, fit_cfg: dict, ncol: int = 1) -> List[
 def survey_settings(fs: dict) -> dict:
     return {"x_range": [1200, 0], "xtick_step": 300, "label_size": 6.5,
             "auger": [{"label": "F KLL", "be": 832}, {"label": "O KLL", "be": 978}],
-            "extra_labels": [], **(fs.get("survey", {}) or {})}
+            "extra_labels": [],
+            "region_names": {r: v["label"] for r, v in (fs.get("regions") or {}).items() if v and v.get("label")},
+            **(fs.get("survey", {}) or {})}
 
 
 def read_survey(source, fit_cfg: Optional[dict] = None) -> pd.DataFrame:
@@ -379,7 +381,8 @@ def _survey_trace(be, counts, shift, xr):
 
 
 def _survey_labels(status: Dict[str, bool], sv: dict):
-    labels = [(pretty_region(r), CORE_LEVELS[r], det) for r, det in status.items() if r in CORE_LEVELS]
+    names = sv.get("region_names") or {}          # figures.regions.<R>.label in the YAML
+    labels = [(names.get(r) or pretty_region(r), CORE_LEVELS[r], det) for r, det in status.items() if r in CORE_LEVELS]
     labels += [(a["label"], float(a["be"]), True) for a in (sv["auger"] or [])]
     labels += [(e["label"], float(e["be"]), bool(e.get("detected", True))) for e in (sv["extra_labels"] or [])]
     return labels

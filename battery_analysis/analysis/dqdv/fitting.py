@@ -18,7 +18,7 @@ from scipy.signal import savgol_filter
 
 from battery_analysis.analysis.cycling_common.io import extract_cycle_profile, ordinal
 
-__all__ = ["ordinal", "calculate_dqdv", "extract_cycle_dqdv"]
+__all__ = ["ordinal", "calculate_dqdv", "dqdv_even_voltage", "extract_cycle_dqdv"]
 
 
 def calculate_dqdv(capacity, voltage, smoothing_window: int = 51):
@@ -59,6 +59,36 @@ def calculate_dqdv(capacity, voltage, smoothing_window: int = 51):
     except Exception as e:
         print(f"dQ/dV error: {e}")
         return None, None
+
+
+def dqdv_even_voltage(voltage, capacity, step_mV: float = 2.0, smoothing_mV: float = 20.0):
+    """
+    dQ/dV on an even voltage grid. By hand it is: how much capacity passed between
+    two voltages, divided by the voltage difference.
+
+    1. A cycler logs small steps back and forth in voltage; keep only the furthest
+       voltage reached so far, so each voltage has one capacity.
+    2. Read the capacity every step_mV.
+    3. Slope of a parabola fitted over smoothing_mV around each point (Savitzky-Golay).
+
+    Sign: positive while the voltage rises, negative while it falls. A wider
+    smoothing_mV lowers and widens a sharp peak, so compare heights only at the same value.
+    """
+    v, q = np.asarray(voltage, float), np.asarray(capacity, float)
+    ok = np.isfinite(v) & np.isfinite(q)
+    v, q = v[ok], q[ok]
+    if len(v) < 5:
+        return None, None
+    sign = 1.0 if v[-1] > v[0] else -1.0
+    reached = np.maximum.accumulate(sign * v)
+    last = np.r_[reached[1:] != reached[:-1], True]
+    step = step_mV / 1e3
+    grid = np.arange(np.ceil(reached[0] / step) * step, reached[-1], step)
+    win = max(int(round(smoothing_mV / step_mV)) | 1, 5)
+    if len(grid) < win:
+        return None, None
+    slope = savgol_filter(np.interp(grid, reached[last], q[last]), win, polyorder=2, deriv=1, delta=step)
+    return sign * grid, sign * slope
 
 
 def extract_cycle_dqdv(profile_path, cycle_num: int, mode: str, smoothing_window: int = 51):

@@ -30,7 +30,9 @@ def run_analysis(config, dqdv_cfg, repo, project_id: int, verbose: bool = True, 
         # here). See degradation.py's module docstring for what this is
         # and isn't a substitute for.
         degradation = {}
-        for mode in sorted(cycles_modes["mode"].unique()):
+        # An alloy anode half cell is not what that diagnosis is for: skip it.
+        tracked = [] if dqdv_cfg.electrode_type == "anode" else sorted(cycles_modes["mode"].unique())
+        for mode in tracked:
             result = _diagnose(repo, experiment_id, mode, sample)
             degradation[mode] = result
             text = _degradation_narrative(result)

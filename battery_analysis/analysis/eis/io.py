@@ -3,7 +3,7 @@ Low-level raw-file IO for EIS. Nothing here knows about samples,
 experiments, or the database — just "is this an EIS file" and
 "read this file into (freq, z_real, z_imag)".
 
-Three raw formats are supported, auto-detected per file (no config
+Four raw formats are supported, auto-detected per file (no config
 needed — a batch's folder can even mix both):
 
   - This project's plain export: 3 tab-separated columns (frequency,
@@ -12,6 +12,11 @@ needed — a batch's folder can even mix both):
 
   - ZView "Export Data File" (.txt): a few quoted header lines, then
     "Pt.", "Frequency", "Z'", "Z''". Z'' is already the true signed Im(Z).
+
+  - Ivium .ids, the instrument's own file: one settings block per scan, then
+    "primary_data", the number of columns, the number of points and the rows
+    Z', Z'', frequency. Z'' is the true signed Im(Z). One file can hold several
+    scans; each one comes back as its own run, in the order it was measured.
 
   - BioLogic EC-Lab .mpt ASCII export: a metadata header block (its
     exact length given by a "Nb header lines : N" line near the top —
@@ -98,10 +103,59 @@ def _biologic_header_line_count(lines: List[str]) -> "int | None":
     return None
 
 
+def _is_ivium_eis(filepath) -> bool:
+    if Path(filepath).suffix.lower() != ".ids":
+        return False
+    with open(filepath, "rb") as f:
+        return b"Method=Impedance" in f.read()
+
+
+def ivium_scans(filepath) -> List[dict]:
+    """
+    Every impedance scan of an Ivium .ids file: title, start, end, ocp_v (last point before
+    the scan), amplitude_v, and freq, z_real, z_imag as measured (ohm, not per area).
+    """
+    text = Path(filepath).read_bytes().decode("latin-1")
+    lines = [ln.strip("\x00 ") for ln in re.split(r"\r\n|\r|\n", text)]     # Ivium mixes line endings
+
+    def table(i):
+        """The block that starts at line i: its name, columns, points, then the rows."""
+        columns, points = (int(re.sub(r"\D", "", lines[i + k])) for k in (1, 2))
+        rows = [[float(x) for x in ln.split()] for ln in lines[i + 3:i + 3 + points]]
+        if any(len(row) != columns for row in rows) or len(rows) != points:
+            raise ValueError(f"{Path(filepath).name}: a damaged data block near line {i + 1}")
+        return np.array(rows)
+
+    scans, settings = [], {}
+    for i, line in enumerate(lines):
+        if line.startswith("QR="):                      # a new scan starts with its own settings
+            settings = {"title": next((x.strip() for x in line.split(",") if x.startswith("Scan")), "")}
+        elif line.startswith("primary_data"):
+            if settings.get("Method") != "Impedance":   # the empty block at the top of the file
+                continue
+            t = table(i)
+            t = t[t[:, 2] > 0]
+            clock = lambda k: re.sub(r"[^\d:\- ]", "", settings.get(k, "")).split()
+            scans.append({"title": settings["title"], "start": " ".join(clock("starttime")), "end": " ".join(clock("endtime")),
+                          "ocp_v": None, "amplitude_v": float(settings.get("Frequencies.amp[1]", "nan")),
+                          "freq": t[:, 2], "z_real": t[:, 0], "z_imag": t[:, 1]})
+        elif line.startswith("ocpdata") and scans:
+            t = table(i)
+            scans[-1]["ocp_v"] = float(t[-1, 1]) if len(t) else None
+        elif "=" in line:
+            k, _, v = line.partition("=")
+            settings[k] = v
+    if not scans:
+        raise ValueError(f"{Path(filepath).name}: no impedance scan found in this Ivium file")
+    return scans
+
+
 def is_eis_file(filepath) -> bool:
     """Return True if the file looks like an EIS data file — either the
     project's plain freq/Z txt export, or a BioLogic EC-Lab .mpt export."""
     try:
+        if Path(filepath).suffix.lower() == ".ids":
+            return _is_ivium_eis(filepath)
         with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
             first_line = f.readline()
         if first_line.strip().lower() == "ec-lab ascii file" or "zview" in first_line.lower():
@@ -124,6 +178,9 @@ def load_eis_runs(filepath) -> List[Tuple[np.ndarray, np.ndarray, np.ndarray]]:
     Each is split out and returned as its own run, in cycle-number
     order.
     """
+    if Path(filepath).suffix.lower() == ".ids":
+        return [(s["freq"], s["z_real"], s["z_imag"]) for s in ivium_scans(filepath)]
+
     with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
         lines = f.readlines()
 
@@ -194,7 +251,7 @@ def load_eis_file(filepath):
 
 def collect_eis_files(folder) -> List[Path]:
     """
-    Collect all EIS files from *folder* (both .txt and BioLogic .mpt),
+    Collect all EIS files from *folder* (.txt, BioLogic .mpt and Ivium .ids),
     sorted by:
       1. Numeric index embedded in the filename (defaultdata_N.txt, a
          BioLogic "_C02" channel suffix, etc.)
@@ -204,7 +261,7 @@ def collect_eis_files(folder) -> List[Path]:
     if not folder.exists():
         return []
 
-    candidates = [*folder.glob("*.txt"), *folder.glob("*.mpt")]
+    candidates = [*folder.glob("*.txt"), *folder.glob("*.mpt"), *folder.glob("*.ids")]
     matched = [f for f in candidates if is_eis_file(f)]
 
     def _sort_key(p):

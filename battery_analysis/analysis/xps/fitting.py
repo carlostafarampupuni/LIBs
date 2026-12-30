@@ -730,9 +730,10 @@ def atomic_percent(outcomes: Sequence[FitOutcome], fit_cfg: dict, source=None,
     workbook's Avantage Peak Table.
     """
     rsf, n_ke, hv, n_tx = _quant_settings(fit_cfg, source)
+    skip = set((fit_cfg["settings"].get("quantification") or {}).get("exclude") or [])   # e.g. a second line of P
     rows = []
     for o in outcomes:
-        if o.status not in ("fitted", "no signal"):
+        if o.region in skip or o.status not in ("fitted", "no signal"):
             continue
         if o.fitted:
             t = o.table

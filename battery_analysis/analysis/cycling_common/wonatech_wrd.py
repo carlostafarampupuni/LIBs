@@ -337,6 +337,23 @@ class WrdFile:
         return g["voltage_V"].to_numpy(), g[f"{inst}_mAh"].to_numpy() / active_mass_g
 
 
+def _cc_profile(self, cycle: int, mode: str, active_mass_g: float, electrode_type: str = "cathode", tolerance: float = 0.02):
+    """(voltage, capacity in mAh/g, current in mA) of the constant-current part only: in a voltage
+    hold dV = 0, so dQ/dV has no meaning there. (None, None, None) if the cycle is not complete."""
+    inst = {"charge": "discharge", "discharge": "charge"}[mode] if electrode_type == "anode" else mode
+    s = self.steps()
+    keys = [k for (c, k), r in s.iterrows() if c == cycle and r["mode"] == inst and r["complete"]]
+    g = self.data[(self.data["cycle"] == cycle) & self.data["step"].isin(keys)]
+    if g.empty:
+        return None, None, None
+    i = g["current_mA"].abs()
+    g = g[i >= i.max() * (1 - tolerance)]
+    return g["voltage_V"].to_numpy(), g[f"{inst}_mAh"].to_numpy() / active_mass_g, float(i.max())
+
+
+WrdFile.cc_profile = _cc_profile
+
+
 def find_wrd_cells(data_dir, wrd_files=()) -> list[dict]:
     """The cells of one batch: the YAML's wrd_files list, or every .wrd in the folder under its own name."""
     data_dir, cells = Path(data_dir), []

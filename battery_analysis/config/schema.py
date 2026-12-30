@@ -333,10 +333,21 @@ class DRTContourPerCycle(BaseModel):
     save: Optional[str] = None
 
 
+class DRTEvolution(AxisTicksConfig):
+    """One sample, all its sheets (scans, cycles) overlaid in one figure, light to dark."""
+    sample: str
+    sheet_order: List[str] = Field(default_factory=list)  # empty = whatever's in the DB
+    figsize: str = "small"
+    gradient_start: str = "#C0C0C0"
+    legend_loc: Optional[str] = None
+    save: Optional[str] = None
+
+
 class DRTPlottingConfig(BaseModel):
     figsize: str = "medium"
     legend_loc: str = "best"
     sheets: List[DRTSheetPlot] = Field(default_factory=list)
+    evolution: List[DRTEvolution] = Field(default_factory=list)
     contour_per_sample: List[DRTContourPerSample] = Field(default_factory=list)
     contour_per_cycle: List[DRTContourPerCycle] = Field(default_factory=list)
 
@@ -585,7 +596,17 @@ class DQDVPlotEntry(AxisTicksConfig):
     save: Optional[str] = None
 
 
+class DQDVCompareConfig(AxisTicksConfig):
+    """One figure with every sample at the same cycle, in the sample colours."""
+    cycle: int = 2
+    modes: List[str] = Field(default_factory=lambda: ["charge", "discharge"])
+    figsize: str = "medium"
+    legend_loc: str = "best"
+    save: str = "compare.svg"
+
+
 class DQDVPlottingConfig(BaseModel):
+    compare: Optional[DQDVCompareConfig] = None
     figsize: str = "medium"
     legend_loc: str = "best"
     entries: List[DQDVPlotEntry] = Field(default_factory=list)
@@ -597,6 +618,11 @@ class DQDVBatchConfig(BaseModel):
     cycles: List[int] = Field(default_factory=lambda: [1, 2, 5, 10])
     modes: List[str] = Field(default_factory=lambda: ["charge", "discharge"])
     smoothing_window: int = 51
+    # WonATech raw .wrd files, same list as in cycle.yaml. Only the constant-current part is used.
+    wrd_files: List[WrdFileConfig] = Field(default_factory=list)
+    electrode_type: str = "cathode"           # "anode": charge = lithiation (.wrd files)
+    voltage_step_mV: Number = 2               # .wrd files: even voltage grid
+    smoothing_mV: Union[Number, Dict[str, Number]] = 20   # .wrd files: one value, or {charge: 40, discharge: 20}
     peak_prominence: Optional[float] = None   # None -> auto (10% of max |dQ/dV|), matching the original
     plotting: DQDVPlottingConfig = Field(default_factory=DQDVPlottingConfig)
 

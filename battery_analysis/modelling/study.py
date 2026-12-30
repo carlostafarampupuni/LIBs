@@ -20,8 +20,24 @@ from battery_analysis.modelling.electrode import RG, T_REF, F, Electrode, fit_sp
 
 
 class PybammStudy:
+    _what = "PyBaMM settings"
+
     def __init__(self, project, filename: str = "pybamm.yaml"):
+        from battery_analysis.config.live import watch
+        self._load(project, filename)
+        watch(self, project.yaml_dir / filename)      # a saved change is used by the next cell
+
+    def _yaml_files(self):
+        return [self.project.yaml_dir / self._filename, self.project.config_path]
+
+    def _reload(self, changed):
+        new = object.__new__(type(self))
+        new._load(self.project, self._filename)       # a mistake stops here, before anything is replaced
+        self.__dict__.update(new.__dict__)
+
+    def _load(self, project, filename):
         import yaml
+        self._filename = filename
         path = project.yaml_dir / filename
         if not path.exists():
             raise FileNotFoundError(f"No {filename} in {project.yaml_dir}")
@@ -254,12 +270,63 @@ class PybammStudy:
     def rate(self) -> pd.DataFrame:
         """1. How full does it get at each C-rate, with and without a hold?"""
         e = self.electrode
-        t = pd.DataFrame({"No hold": [e.filling(r) for r in self.rates],
-                          "With hold": [e.filling(r, hold=True) for r in self.rates]}, index=pd.Index(self.rates, name="C-rate"))
+        t = pd.DataFrame({"CC": [e.filling(r) for r in self.rates],
+                          "CC-CV": [e.filling(r, hold=True) for r in self.rates]}, index=pd.Index(self.rates, name="C-rate"))
         r = max(self.rates)
-        return self._lines("1_rate", t.round(1), f"At {r:g}C it fills to {t.loc[r, 'No hold']:.0f}% without a hold and "
-                           f"{t.loc[r, 'With hold']:.0f}% with one.", xlabel="C-rate", ylabel="Filling (%)", rates=True,
+        return self._lines("1_rate", t.round(1), f"At {r:g}C it fills to {t.loc[r, 'CC']:.0f}% with CC and "
+                           f"{t.loc[r, 'CC-CV']:.0f}% with CC-CV.", xlabel="C-rate", ylabel="Filling (%)", rates=True,
                            legend="lower left", **self._PCT)
+
+    def particle_3d(self, rate=None, minutes=None, **change) -> pd.DataFrame:
+        """
+        Model 1 as a picture: a cut-open particle while charging without and with the hold.
+        minutes: up to four times; left out, they are chosen from the run (the second is where CC ends).
+        Any speed or size can be changed, e.g. m.particle_3d(particle_um=2).
+        """
+        import matplotlib.pyplot as plt
+        from battery_analysis.modelling.particle_view import cut_sphere, filling_colours
+        from battery_analysis.plotting.style import SAVE_DPI, apply_style, fig_sizes, finish_figure
+        e, rate = self.electrode, float(rate or self.at)
+        cc_end = float(e.charge(e.cc(rate), **change).time_min[-1])
+        cv_end = float(e.charge(e.cc(rate, hold=True), **change).time_min[-1])
+        minutes = tuple(minutes or (cc_end / 4, cc_end, cc_end + (cv_end - cc_end) / 5, cv_end))
+        apply_style()
+        # The saved file is exactly figsize, so nothing is resized in Affinity. All lengths in inches.
+        size = self._plot("particle_3d").get("figsize", "large")
+        W, H = fig_sizes[size] if isinstance(size, str) else tuple(size)
+        n, left, right, top, title = len(minutes), 0.20, 0.62, 0.17, 0.17
+        cell = (W - left - right) / n
+        d = min(cell - 0.03, (H - top - 2 * title - 0.04) / 2)
+        left += (W - left - right - n * cell) / 2
+        fig = plt.figure(figsize=(W, H))
+        fig.patch.set_alpha(0)
+        rows, cmap = [], filling_colours(self._plot("particle_3d").get("colormap", "lithium"))
+        for i, (name, hold) in enumerate((("CC", False), ("CC-CV", True))):
+            r, c, q = e.particle_history(e.cc(rate, hold), minutes, **change)
+            y = H - top - (i + 1) * (title + d)
+            for j, m in enumerate(minutes):
+                x = left + j * cell + (cell - d) / 2
+                ax = fig.add_axes([x / W, y / H, d / W, d / H])
+                ax.imshow(cut_sphere(r, c[:, j], cmap), interpolation="antialiased")
+                ax.axis("off")
+                stopped = not hold and m > cc_end + 0.01
+                fig.text((x + d / 2) / W, (y + d + 0.02) / H, f"{q[j]:.0f}%" + (" stopped" if stopped else ""), ha="center", va="bottom", fontsize=7)
+                if not hold:
+                    fig.text((x + d / 2) / W, 1 - 0.01 / H, f"{m:.0f} min", ha="center", va="top", fontsize=8)
+                rows.append({"protocol": name, "minutes": m, "filling_pct": q[j], "centre_pct": c[0, j], "surface_pct": c[-1, j]})
+            fig.text(0.02 / W, (y + d / 2) / H, name, rotation=90, va="center", ha="left", fontsize=8)
+        cax = fig.add_axes([(W - right + 0.06) / W, 0.06 / H, 0.09 / W, (H - top - title - 0.06) / H])
+        bar = fig.colorbar(plt.cm.ScalarMappable(plt.Normalize(0, 100), cmap), cax=cax, ticks=[0, 25, 50, 75, 100])
+        bar.ax.tick_params(labelsize=7, length=2, pad=1.5)
+        bar.set_label("Local filling (%)", fontsize=8, labelpad=1)
+        self.figures.mkdir(parents=True, exist_ok=True), self.exports.mkdir(parents=True, exist_ok=True)
+        fig.savefig(self.figures / "particle_3d.svg", dpi=max(SAVE_DPI, 300), transparent=True, bbox_inches=None)
+        table = pd.DataFrame(rows).round(1)
+        table.to_csv(self.exports / "particle_3d.csv", index=False)
+        finish_figure(fig)
+        a = table[(table["protocol"] == "CC")].iloc[(table[table["protocol"] == "CC"]["minutes"] - cc_end).abs().argmin()]
+        print(f"At {rate:g}C the current-only charge stops after {cc_end:.0f} min: surface {a['surface_pct']:.0f}%, centre {a['centre_pct']:.0f}%.")
+        return table
 
     def limits(self) -> pd.DataFrame:
         """2. Make one process faster at a time: which one limits charging?"""
@@ -269,11 +336,77 @@ class PybammStudy:
         t = pd.DataFrame({"filling_pct": {k: self.electrode.filling(self.at, **v) for k, v in cases.items()}})
         fig, ax = self._axes("2_limits")
         ax.bar(range(4), t["filling_pct"], 0.6, color=list(self._colours())[:4], edgecolor=BAR["edgecolor"], linewidth=0.65)
-        labels = ["As built"] + [f"{k}\n{x:g}x" for k in list(cases)[1:]]
+        labels = ["As\nbuilt"] + [f"{k}\n{x:g}x" for k in ("Electr.", "Diff.", "React.")]   # short, so figsize small fits
         gain = (t["filling_pct"] - t["filling_pct"].iloc[0]).iloc[1:]
         finding = f"At {self.at:g}C the {gain.idxmax().lower()} limits most: {x:g} times faster adds {gain.max():.0f} points."
         out = self._finish("2_limits", fig, ax, t.round(1), finding, xlabel="", ylabel=f"Filling at {self.at:g}C (%)", legend=None, xticks=labels, **self._PCT)
         return out
+
+    def limits_3d(self) -> pd.DataFrame:
+        """Model 2 as a picture: the particle at the moment CC charging stops, with one process made faster at a time."""
+        import matplotlib.pyplot as plt
+        from battery_analysis.modelling.particle_view import cut_sphere, filling_colours
+        from battery_analysis.plotting.style import SAVE_DPI, apply_style, fig_sizes, finish_figure
+        x, e = float(self.cfg.get("speed_up", 10)), self.electrode
+        cases = {"As built": {}, "Electrolyte": {"electrolyte": x}, "Diffusion": {"diffusion": x}, "Reaction": {"reaction": x}}
+        apply_style()
+        size = self._plot("2_limits_3d").get("figsize", "large")
+        W, H = fig_sizes[size] if isinstance(size, str) else tuple(size)
+        left, right = 0.04, 0.62                              # inches; the saved file is exactly figsize
+        cell = (W - left - right) / 4
+        d = min(cell - 0.04, H - 1.0)
+        y = (H - d) / 2
+        fig = plt.figure(figsize=(W, H))
+        fig.patch.set_alpha(0)
+        rows, cmap = [], filling_colours(self._plot("2_limits_3d").get("colormap", "lithium"))
+        for j, (name, change) in enumerate(cases.items()):
+            run = e.charge(e.cc(self.at), **change)
+            end, q = float(run.time_min[-1]), float(run.filling.max())
+            r, c, _ = e.particle_history(e.cc(self.at), [end], **change)
+            x0 = left + j * cell + (cell - d) / 2
+            ax = fig.add_axes([x0 / W, y / H, d / W, d / H])
+            ax.imshow(cut_sphere(r, c[:, 0], cmap), interpolation="antialiased")
+            ax.axis("off")
+            mid = (x0 + d / 2) / W
+            fig.text(mid, (y + d + 0.05) / H, f"{name}\n{x:g}x faster" if change else name, ha="center", va="bottom", fontsize=8, linespacing=1.1)
+            fig.text(mid, (y - 0.05) / H, f"{q:.0f}%", ha="center", va="top", fontsize=9.5)
+            fig.text(mid, (y - 0.23) / H, f"stops at {end:.0f} min", ha="center", va="top", fontsize=7)
+            rows.append({"case": name, "stops_min": end, "filling_pct": q, "centre_pct": c[0, 0], "surface_pct": c[-1, 0]})
+        cax = fig.add_axes([(W - right + 0.06) / W, 0.3 / H, 0.09 / W, (H - 0.6) / H])
+        bar = fig.colorbar(plt.cm.ScalarMappable(plt.Normalize(0, 100), cmap), cax=cax, ticks=[0, 25, 50, 75, 100])
+        bar.ax.tick_params(labelsize=7, length=2, pad=1.5)
+        bar.set_label("Local filling (%)", fontsize=8, labelpad=1)
+        self.figures.mkdir(parents=True, exist_ok=True), self.exports.mkdir(parents=True, exist_ok=True)
+        fig.savefig(self.figures / "2_limits_3d.svg", dpi=max(SAVE_DPI, 300), transparent=True, bbox_inches=None)
+        table = pd.DataFrame(rows).round(1)
+        table.to_csv(self.exports / "2_limits_3d.csv", index=False)
+        finish_figure(fig)
+        return table
+
+    def fixes(self) -> pd.DataFrame:
+        """Model 2, so what: which change to the electrode helps, and does that hold if diffusion is 3 times slower?"""
+        e, s = self.electrode, self.electrode.s
+        load, size = float(s["loading_mg_cm2"]), float(s["particle_diameter_um"])
+        cases = {"As built": {}, "Electrolyte 3x": {"electrolyte": 3}, f"Loading {load * 0.73:.1f} mg/cm²": {"loading": round(load * 0.73, 1)},
+                 "Reaction 3x": {"reaction": 3}, f"Particles {size / 2:g} µm": {"particle_um": size / 2}}
+        t = pd.DataFrame({name: {k: e.filling(self.at, **{**v, "diffusion": d}) for k, v in cases.items()}
+                          for name, d in (("Borrowed values", 1.0), ("Diffusion 3x slower", 1 / 3))})
+        fig, ax = self._axes("2_fixes")
+        y = np.arange(len(t))[::-1]
+        for (name, col), dy, color in zip(t.items(), (0.19, -0.19), self._colours()):
+            ax.barh(y + dy, col, 0.36, color=color, edgecolor="black", linewidth=0.65, label=name)
+        ax.set_ylim(-0.6, len(t) + 0.75)
+        ax.set_yticks(y, list(t.index), fontsize=7.5)
+        ax.minorticks_off()
+        ax.set_xlim(0, 100), ax.set_xticks(range(0, 101, 25)), ax.set_xlabel(f"Filling at {self.at:g}C (%)")
+        from battery_analysis.plotting.style import SAVE_DPI, finish_figure, legend_style
+        ax.legend(loc="upper right", **legend_style)
+        fig.tight_layout()
+        self.figures.mkdir(parents=True, exist_ok=True), self.exports.mkdir(parents=True, exist_ok=True)
+        fig.savefig(self.figures / "2_fixes.svg", dpi=SAVE_DPI, bbox_inches="tight", transparent=True)
+        t.round(1).to_csv(self.exports / "2_fixes.csv")
+        finish_figure(fig)
+        return t.round(1)
 
     def thickness(self) -> pd.DataFrame:
         """3. Thicker electrodes, and how much of the loss belongs to the lithium foil."""
@@ -342,6 +475,47 @@ class PybammStudy:
         self._finish("7_recipes", fig, ax, pd.concat(curves), f"After {minutes:g} minutes '{best}' has put in the most: {t.iloc[:, 0].max():.0f}%.",
                      xlabel="Time (min)", ylabel="Filling (%)", xlim=(0, 2 * minutes), xtick_step=minutes / 2, legend="lower right", index=False, **self._PCT)
         return t.round(0)
+
+    def missing_capacity(self, silicon_mass_fraction=0.528, measured_mah_g=1500, rate=0.1) -> pd.DataFrame:
+        """
+        9. All the silicon could hold more than the cell gives. How much of that is only slowness?
+        Full = silicon fraction x 3579 mAh/g (Li15Si4). The model charges at `rate` without a hold, with two
+        voltage curves (this lab's, stretched to the full capacity, and a published one for silicon).
+        The error bars are both speeds 3 times slower and 3 times faster. What the model
+        cannot explain is blocked, trapped or disconnected silicon, or lithium lost to the SEI.
+        """
+        full = silicon_mass_fraction * 3579
+        stretch = full / self.electrode.capacity
+
+        class _Full(Electrode):
+            def ocp(e, curve):
+                if e.published:
+                    from pybamm.input.parameters.lithium_ion.Chen2020_composite import silicon_ocp_lithiation_Mark2016
+                    return silicon_ocp_lithiation_Mark2016
+                return super().ocp(curve)
+
+        rows = {"All silicon": (full, full, full)}
+        for name, published in (("Slow only:\npublished curve", True), ("Slow only:\nlab curve", False)):
+            e = _Full({**self.cfg["electrode"], "capacity_mah_g": full}, self.data_root)
+            e.published = published
+            e.curves = {k: g.assign(capacity_mah_g=g["capacity_mah_g"] * stretch) for k, g in e.curves.items()}
+            q = [full * e.filling(rate, reaction=x, diffusion=x) / 100 for x in (1, 1 / 3, 3)]
+            rows[name] = (q[0], min(q), max(q))
+        rows["Measured"] = (measured_mah_g,) * 3
+        t = pd.DataFrame(rows, index=["mah_g", "low", "high"]).T
+        fig, ax = self._axes("9_missing_capacity")
+        c = ["#A3A9B2", "#C9B3E6", "#7B2FBE", "#4B515C"]
+        ax.bar(range(4), t["mah_g"], color=c, edgecolor="black", lw=0.6, width=0.65,
+               yerr=[t["mah_g"] - t["low"], t["high"] - t["mah_g"]], error_kw=dict(lw=0.8, capsize=2))
+        for i, r in enumerate(t.itertuples()):
+            ax.text(i, r.high + 40, f"{r.mah_g:.0f}", ha="center", fontsize=8)
+        slow = [100 - 100 * t["mah_g"].iloc[i] / full for i in (1, 2)]
+        gap = 100 - 100 * measured_mah_g / full
+        return self._finish("9_missing_capacity", fig, ax, t.round(0),
+                            f"The cell gives {gap:.0f}% less than its silicon could hold. Slowness explains {slow[0]:.0f} to "
+                            f"{slow[1]:.0f} points of that at {rate:g}C.",
+                            xlabel="", ylabel="Capacity (mAh g$^{-1}$)", ylim=(0, 2400), ytick_step=600,
+                            xticks=[k for k in rows], legend=None)
 
     def map(self) -> pd.DataFrame:
         """8. Every pair of reaction and diffusion speeds: where could our material be?"""

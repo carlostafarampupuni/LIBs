@@ -67,7 +67,34 @@ def plot_entry(config, dqdv_cfg, repo, project_id: int, entry, batch_name=None) 
     finish_figure(fig)
 
 
+def plot_compare(config, dqdv_cfg, repo, project_id: int, batch_name=None) -> None:
+    """Every sample at one cycle, in the sample colours (plotting.compare in dqdv.yaml)."""
+    c = dqdv_cfg.plotting.compare
+    fig, ax = plt.subplots(figsize=fig_sizes[c.figsize])
+    fig.patch.set_alpha(0)
+    for _, row in repo.list_dqdv_experiments(project_id, batch_name=batch_name).iterrows():
+        o, label = config.sample_override(row["sample"]), row["sample"]
+        for mode in c.modes:
+            curve = repo.load_dqdv_curve(int(row["experiment_id"]), c.cycle, mode)
+            if curve.empty:
+                continue
+            ax.plot(curve["voltage"], curve["dqdv"], color=o.color if o and o.color else None, lw=1.0, label=label)
+            label = None
+    ax.axhline(0, color="black", lw=0.5, ls="--", alpha=0.3)
+    ax.set_xlabel("Voltage (V)")
+    ax.set_ylabel("dQ/dV (mAh/g/V)")
+    format_axes(ax, c.xlim, c.ylim, xtick_step=c.xtick_step, ytick_step=c.ytick_step,
+                xticks_n=c.xticks_n, yticks_n=c.yticks_n)
+    ax.set_yticks([])          # axis title only, as in plot_entry
+    ax.legend(loc=c.legend_loc, fontsize=7)
+    fig.tight_layout()
+    fig.savefig(batch_path(_figures_dir(config, batch_name), c.save, batch_name), dpi=SAVE_DPI, bbox_inches="tight", transparent=True)
+    finish_figure(fig)
+
+
 def run_plot(config, dqdv_cfg, repo, project_id: int, batch_name=None) -> None:
+    if dqdv_cfg.plotting.compare:
+        plot_compare(config, dqdv_cfg, repo, project_id, batch_name=batch_name)
     for entry in dqdv_cfg.plotting.entries:
         plot_entry(config, dqdv_cfg, repo, project_id, entry, batch_name=batch_name)
     print(f"✅  Figures written to {_figures_dir(config, batch_name)}")

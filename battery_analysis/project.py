@@ -284,6 +284,28 @@ class Project:
         # Remembers the last batch= passed per technique, so later calls
         # in the same notebook can omit batch= and reuse it.
         self._batch_keys: dict[str, Optional[str]] = {}
+        self._sources: dict[str, str] = {}            # technique -> its YAML file
+        from battery_analysis.config.live import watch
+        watch(self, self.config_path)                 # a saved YAML is used by the next cell
+
+    _what = "project settings"
+
+    def _yaml_files(self):
+        return [self.config_path, *(self.yaml_dir / f for f in self._sources.values())]
+
+    def _reload(self, changed):
+        """Load the changed YAMLs again (config/live.py). All or nothing: a mistake keeps the old settings."""
+        old = self.config, dict(self._techniques)
+        try:
+            everything = self.config_path in changed
+            if everything:
+                self.config = load_config(self.config_path, base_dir=self.project_dir)
+            for technique, filename in list(self._sources.items()):
+                if everything or self.yaml_dir / filename in changed:
+                    self.use(technique, filename)
+        except Exception:
+            self.config, self._techniques = old
+            raise
 
     def close(self) -> None:
         self.repo.close()
@@ -315,6 +337,10 @@ class Project:
             print(f"ℹ️  {filename} not found in {self.yaml_dir.name}/ — {technique} skipped "
                   f"(add the file to use {technique}).")
             return self
+        if self._sources.get(technique) != filename:
+            from battery_analysis.config.live import stamp
+            self._sources[technique] = filename
+            self._yaml_stamp.update(stamp([self.yaml_dir / filename]))
         if technique in ("tafel", "gitt", "sheets"):
             from battery_analysis.analysis.pulse.config import load_yaml
             self._techniques[technique] = _DictTechnique(
@@ -632,6 +658,11 @@ class Project:
         """The full fit config of one XPS batch (shared settings + that batch's overrides)."""
         return self._xps_cfg(batch)
 
+    def xps_lookup(self, be: float, tol: float = 4.0, elements=None):
+        """Which elements have a line near this binding energy (eV)? e.g. project.xps_lookup(191)."""
+        from battery_analysis.analysis.xps.library import lines_near
+        return lines_near(be, tol, elements)
+
     def xps_batches(self) -> list:
         """Every XPS batch: declared in xps.yaml + auto-discovered Data/XPS/Batch* folders."""
         return list(self._get("xps").batches)
@@ -663,6 +694,10 @@ class Project:
         if n_mc:
             xf.monte_carlo_all(results, n=n_mc, verbose=verbose)
         self._xps_results[name] = (cfg, results)
+        if verbose:
+            from battery_analysis.analysis.xps import library
+            for line in library.warnings_for(results):
+                print(f"⚠️  {line}")
         if export and results:
             paths = self._xps_paths(name)
             wb = sources.survey_workbook(cfg)
@@ -897,6 +932,13 @@ class Project:
         dqdv_cfg = self._batch("dqdv", batch)
         run_plot(self.config, dqdv_cfg, self.repo, self.project_id,
                   batch_name=self.batch_name("dqdv"))
+
+    def export_dqdv(self, filename: Optional[str] = None, batch: Optional[str] = None):
+        """One Excel file for a collaborator: peaks and every curve, ready for Origin."""
+        from battery_analysis.analysis.dqdv.export import export_dqdv_to_excel
+        dqdv_cfg = self._batch("dqdv", batch)
+        return export_dqdv_to_excel(self.config, dqdv_cfg, self.repo, self.project_id, filename,
+                                    batch_name=self.batch_name("dqdv"))
 
     # =====================================================
     # RIC — reuses Cycle's raw *_Capacity.csv files

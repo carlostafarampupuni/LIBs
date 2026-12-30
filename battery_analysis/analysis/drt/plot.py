@@ -266,6 +266,35 @@ def plot_contour_per_cycle(config, drt_cfg, repo, project_id: int, sheet_name: s
     )
 
 
+def plot_evolution(config, drt_cfg, repo, project_id: int, evo, *, batch_name=None) -> None:
+    """Every sheet of ONE sample on the same axes: do repeated scans or cycles agree, and what moves?"""
+    from battery_analysis.analysis.eis.plot import _gradient_colors
+
+    rows = repo.list_drt_results(project_id, batch_name=batch_name)
+    rows = rows[rows["sample"] == evo.sample]
+    if evo.sheet_order:
+        rows = rows.set_index("sheet_name").reindex(evo.sheet_order).dropna(subset=["result_id"]).reset_index()
+    if rows.empty:
+        print(f"  ! no DRT results for sample {evo.sample!r}")
+        return
+    end = {s.name: s.color for s in repo.list_samples(project_id).itertuples()}[evo.sample]
+
+    fig, ax = plt.subplots(figsize=fig_sizes[evo.figsize])
+    fig.patch.set_alpha(0)
+    ax.patch.set_alpha(0)
+    for r, color in zip(rows.itertuples(), _gradient_colors(evo.gradient_start, end, len(rows))):
+        curve = repo.load_drt_curve(int(r.result_id))
+        ax.plot(np.log10(curve["tau"]), curve["gamma"], color=color, **EIS_LINE, label=r.sheet_name)
+    format_axes(ax, evo.xlim, evo.ylim, xtick_step=evo.xtick_step, ytick_step=evo.ytick_step)
+    ax.set_xlabel("Log(τ) / s")
+    ax.set_ylabel("γ(τ) / Ω")
+    ax.legend(loc=evo.legend_loc or drt_cfg.plotting.legend_loc, **legend_style)
+    fig.tight_layout()
+    fig.savefig(batch_path(_figures_dir(config, batch_name), evo.save or f"{evo.sample}_evolution.svg", batch_name),
+                dpi=SAVE_DPI, transparent=True)
+    finish_figure(fig)
+
+
 def run_plot(config, drt_cfg, repo, project_id: int, batch_name=None) -> None:
     """Generate every DRT plot configured under drt_cfg.plotting — comparison overlays and heatmaps."""
     for sheet_cfg in drt_cfg.plotting.sheets:
@@ -278,6 +307,9 @@ def run_plot(config, drt_cfg, repo, project_id: int, batch_name=None) -> None:
             legend_loc=drt_cfg.plotting.legend_loc, save=sheet_cfg.save, batch_name=batch_name,
             figsize=sheet_cfg.figsize,
         )
+
+    for evo in drt_cfg.plotting.evolution:
+        plot_evolution(config, drt_cfg, repo, project_id, evo, batch_name=batch_name)
 
     samples_df = repo.list_samples(project_id)
     for contour_cfg in drt_cfg.plotting.contour_per_sample:

@@ -176,6 +176,12 @@ regions:
       - {name: "LixPOyFz",           center: 135.4, window: [134.7, 136.2], color: "#A6761D"}
       - {name: "LiPF6 / LixPFy",     center: 136.9, window: [136.3, 137.7], color: "#7570B3"}
 
+  B1s:                       # P 2s lies here too (~191 and ~194 eV): with P in the sample, compare the area with P 2p first
+    fit_range: [186.0, 197.0]
+    components:
+      - {name: "B–O (borate)",    center: 192.3, window: [191.5, 193.2], color: "#56B4E9"}
+      - {name: "B–F",             center: 194.5, window: [193.6, 195.6], color: "#E69F00"}
+
   N1s:
     fit_range: [394.0, 406.0]
     components:

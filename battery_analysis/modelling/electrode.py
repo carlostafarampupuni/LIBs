@@ -133,6 +133,23 @@ class Electrode:
                                    np.linspace(0, 1, len(c)), c)
         return self._cache[key]
 
+    def particle_history(self, steps, minutes, **change):
+        """
+        Inside the particle over time: (radius 0-1, filling % at each radius and time, total filling %).
+        If the steps end before the last of `minutes`, the cell rests until then.
+        """
+        key = ("history", tuple(steps), tuple(minutes), tuple(sorted(change.items())))
+        if key not in self._cache:
+            end = float(self.charge(steps, **change).time_min[-1])
+            wait = max(minutes) - end
+            sol, p = self._solve(list(steps) + ([f"Rest for {wait:.3f} minutes"] if wait > 0.05 else []), **change)
+            t = sol["Time [min]"].entries
+            c = sol["Positive particle concentration [mol.m-3]"].entries.mean(axis=1) / self.c_max * 100
+            q = sol["Discharge capacity [A.h]"].entries / p["Nominal cell capacity [A.h]"] * 100
+            c = np.array([[np.interp(m, t, row) for m in minutes] for row in c])
+            self._cache[key] = (np.linspace(0, 1, len(c)), c, np.interp(minutes, t, q))
+        return self._cache[key]
+
     def filling(self, rate, hold=False, stop=None, **change) -> float:
         """How full (%) the electrode is when a charge at this C-rate stops."""
         return float(self.charge(self.cc(rate, hold, stop), **change).filling.max())

@@ -39,6 +39,8 @@ def import_dqdv(config: ProjectConfig, dqdv_cfg, repo: ProjectRepository, projec
     batch_name = data_dir.name
 
     discovered = discover_cycling_files(data_dir)
+    if dqdv_cfg.wrd_files or (not discovered and any(data_dir.glob("*.wrd"))):
+        return _import_dqdv_wrd(config, dqdv_cfg, repo, project_id, data_dir)
     if not discovered:
         print(f"⚠️  No *_Cycle.csv files found under {data_dir}")
         return 0
@@ -87,4 +89,46 @@ def import_dqdv(config: ProjectConfig, dqdv_cfg, repo: ProjectRepository, projec
         print("⚠️  No dQ/dV curves computed.")
     else:
         print(f"✅  Computed {total} dQ/dV curve(s) into the database.")
+    return total
+
+
+def smoothing_for(dqdv_cfg, mode: str) -> float:
+    s = dqdv_cfg.smoothing_mV
+    return float(s.get(mode, 20) if isinstance(s, dict) else s)
+
+
+def _import_dqdv_wrd(config, dqdv_cfg, repo, project_id: int, data_dir) -> int:
+    """WonATech raw .wrd files: constant-current part, even voltage grid (fitting.dqdv_even_voltage)."""
+    from battery_analysis.analysis.cycling_common.wonatech_wrd import find_wrd_cells
+    from .fitting import dqdv_even_voltage
+
+    cells, total = find_wrd_cells(data_dir, dqdv_cfg.wrd_files), 0
+    for n, c in enumerate(cells):
+        name = c["sample"]
+        o, cell = config.sample_override(name), config.cell_metadata_for(name)
+        sample_id = repo.get_or_create_sample(
+            project_id, name, color=(o.color if o and o.color else None) or color_for(n, config.palette or None))
+        experiment_id = repo.get_or_create_experiment(
+            project_id, sample_id, technique="dqdv", source_folder=c["path"].name, batch_name=data_dir.name,
+            replicate_number=c["replicate"], is_representative=True,
+            cathode=cell.cathode, anode=cell.anode, cell_type=cell.cell_type, electrolyte=cell.electrolyte,
+            additives=cell.additives, temperature_c=cell.temperature_c,
+            experiment_date=_experiment_date(config, c["path"]), notes=cell.notes)
+        repo.clear_dqdv(experiment_id)
+        repo.save_raw_file(experiment_id, str(c["path"]))
+        for cycle in dqdv_cfg.cycles:
+            for mode in dqdv_cfg.modes:
+                v, q, _ = c["wrd"].cc_profile(cycle, mode, c["mass"], dqdv_cfg.electrode_type)
+                if v is None:
+                    continue
+                voltage, dqdv = dqdv_even_voltage(v, q, dqdv_cfg.voltage_step_mV, smoothing_for(dqdv_cfg, mode))
+                if voltage is None:
+                    print(f"⚠️  {name}, cycle {cycle}, {mode}: only {len(v)} constant-current points before the "
+                          "voltage limit, no dQ/dV. Almost all the capacity came in the hold.")
+                    continue
+                repo.save_dqdv_curve(experiment_id, cycle, mode, voltage, dqdv)
+                peaks = find_peaks(voltage, dqdv, mode, dqdv_cfg.peak_prominence, dqdv_cfg.electrode_type)
+                repo.save_dqdv_peaks(experiment_id, cycle, mode, [(p.voltage, p.intensity) for p in peaks])
+                total += 1
+    print(f"✅  Computed {total} dQ/dV curve(s) from {len(cells)} .wrd file(s) into the database.")
     return total

@@ -22,7 +22,7 @@ from scipy.signal import find_peaks as _find_peaks
 from .models import DQDVPeak
 
 
-def find_peaks(voltage, dqdv, mode: str, prominence=None):
+def find_peaks(voltage, dqdv, mode: str, prominence=None, electrode_type: str = "cathode"):
     """Peaks matching the expected sign for `mode` ("charge" -> positive
     dQ/dV, "discharge" -> negative dQ/dV, intensity reported positive)."""
     voltage = np.asarray(voltage)
@@ -33,7 +33,10 @@ def find_peaks(voltage, dqdv, mode: str, prominence=None):
     if prominence is None:
         prominence = np.max(np.abs(dqdv)) * 0.1
 
-    signal = dqdv if mode.lower() in ("charge", "ch") else -dqdv
+    positive = mode.lower() in ("charge", "ch")
+    if electrode_type == "anode":          # charge = lithiation: the voltage falls, dQ/dV is negative
+        positive = not positive
+    signal = dqdv if positive else -dqdv
     idx, _ = _find_peaks(signal, prominence=prominence)
     return [DQDVPeak(voltage=float(voltage[i]), intensity=float(signal[i])) for i in idx]
 
